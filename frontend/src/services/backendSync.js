@@ -11,6 +11,7 @@
  */
 
 import { apiClient } from './apiClient.js'
+import { authService } from './authService.js'
 import { notify } from '../lib/notify.js'
 import { employeeService } from './employeeService.js'
 import { attendanceService } from './attendanceService.js'
@@ -1616,6 +1617,15 @@ export async function syncPoliciesAndSettings() {
  */
 export async function syncTasks({ throwOnError = false } = {}) {
   const requestId = ++latestTaskSyncRequest
+  // Capture the authenticated viewer BEFORE requesting scoped data. Prevent
+  // an older account's in-flight response from being displayed after login changes.
+  const requestViewer = authService.getCurrentUser()
+  const requestViewerId = requestViewer?.isRealBackend && requestViewer?.id
+    ? String(requestViewer.id)
+    : null
+  const requestViewerRole = requestViewerId
+    ? String(requestViewer.role || '').toLowerCase()
+    : null
   try {
     const res = await apiClient.get('/tasks')
     const rawList = Array.isArray(res) ? res : (res?.data || [])
@@ -1675,6 +1685,10 @@ export async function syncTasks({ throwOnError = false } = {}) {
           cuid: t.id,
           backendId: t.id,
           taskCode: t.taskCode || t.id,
+          // Evidence that THIS authenticated viewer received this task from
+          // the server's role/organizational-scope filtered endpoint.
+          backendScopedForUserId: requestViewerId,
+          backendScopedForUserRole: requestViewerRole,
           title: t.title,
           description: t.description || '',
           departmentId: t.assignee?.departmentId || t.teamId || localEmp?.departmentId || 'DEP-01',
@@ -1707,8 +1721,17 @@ export async function syncTasks({ throwOnError = false } = {}) {
           })) : []
         }
       })
-      // Prevent older API responses from overwriting newer task data
+      // Prevent older API responses or a previous login's response from
+      // overwriting the authenticated viewer's live tasks.
       if (requestId !== latestTaskSyncRequest) return
+      const activeViewer = authService.getCurrentUser()
+      const activeViewerId = activeViewer?.isRealBackend && activeViewer?.id
+        ? String(activeViewer.id)
+        : null
+      const activeViewerRole = activeViewerId
+        ? String(activeViewer.role || '').toLowerCase()
+        : null
+      if (requestViewerId !== activeViewerId || requestViewerRole !== activeViewerRole) return
       taskService.memoryStorage['isysware_hrms_f07_tasks_v1'] = mapped
       taskService._notify?.()
       return mapped
@@ -1834,8 +1857,9 @@ export async function syncAllModules() {
     if (dataPurgeService.isOperationalDataCleared()) {
       const hasLiveVacancies = (recruitmentService?.memoryStorage?.['isysware_hrms_f03_vacancies_v1']?.length || 0) > 0
       const hasLiveCandidates = (recruitmentService?.memoryStorage?.['isysware_hrms_f03_candidates_v1']?.length || 0) > 0
+      const hasLiveTasks = (taskService?.memoryStorage?.['isysware_hrms_f07_tasks_v1']?.length || 0) > 0
 
-      if (hasLiveVacancies || hasLiveCandidates) {
+      if (hasLiveVacancies || hasLiveCandidates || hasLiveTasks) {
         // Active database records exist in PostgreSQL; clear the stale purge flag
         try {
           if (typeof window !== 'undefined' && window.localStorage) {
