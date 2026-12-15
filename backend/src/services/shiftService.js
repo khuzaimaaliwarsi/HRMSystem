@@ -7,21 +7,28 @@
 import { prisma } from '../config/database.js'
 import { format12Hour, getKarachiDate } from '../utils/time.js'
 
-// Self-healing database enum check and retroactive auto-migration for shift types
-prisma.$executeRawUnsafe(`
-  DO $$
-  BEGIN
-    ALTER TYPE "ShiftType" ADD VALUE IF NOT EXISTS 'OVERNIGHT';
-    ALTER TYPE "ShiftType" ADD VALUE IF NOT EXISTS 'PART_TIME';
-    ALTER TYPE "ShiftType" ADD VALUE IF NOT EXISTS 'HOURLY';
-  EXCEPTION
-    WHEN duplicate_object THEN null;
-  END $$;
-  UPDATE "shifts" SET "type" = 'FLEXIBLE' WHERE LOWER("name") LIKE '%flexible%' AND "type" = 'FIXED';
-  UPDATE "shifts" SET "type" = 'OVERNIGHT', "isNightShift" = true WHERE (LOWER("name") LIKE '%night%' OR LOWER("name") LIKE '%overnight%') AND "type" = 'FIXED';
-  UPDATE "shifts" SET "type" = 'PART_TIME' WHERE (LOWER("name") LIKE '%part%time%' OR LOWER("name") LIKE '%part-time%') AND "type" = 'FIXED';
-  UPDATE "shifts" SET "type" = 'HOURLY' WHERE LOWER("name") LIKE '%hourly%' AND "type" = 'FIXED';
-`).catch(() => {})
+// Legacy shift type normalization. Prisma's prepared statements accept ONE SQL
+// command per call; running the enum changes and updates in one call fails (42601).
+// This is retained for compatibility. Move schema changes to a reviewed Prisma
+// migration before the next production deployment.
+async function synchronizeLegacyShiftTypes() {
+  try {
+    // Each ALTER TYPE commits before any new enum value is used in an UPDATE.
+    await prisma.$executeRawUnsafe(`ALTER TYPE "ShiftType" ADD VALUE IF NOT EXISTS 'OVERNIGHT'`)
+    await prisma.$executeRawUnsafe(`ALTER TYPE "ShiftType" ADD VALUE IF NOT EXISTS 'PART_TIME'`)
+    await prisma.$executeRawUnsafe(`ALTER TYPE "ShiftType" ADD VALUE IF NOT EXISTS 'HOURLY'`)
+
+    await prisma.$executeRawUnsafe(`UPDATE "shifts" SET "type" = 'FLEXIBLE' WHERE LOWER("name") LIKE '%flexible%' AND "type" = 'FIXED'`)
+    await prisma.$executeRawUnsafe(`UPDATE "shifts" SET "type" = 'OVERNIGHT', "isNightShift" = true WHERE (LOWER("name") LIKE '%night%' OR LOWER("name") LIKE '%overnight%') AND "type" = 'FIXED'`)
+    await prisma.$executeRawUnsafe(`UPDATE "shifts" SET "type" = 'PART_TIME' WHERE (LOWER("name") LIKE '%part%time%' OR LOWER("name") LIKE '%part-time%') AND "type" = 'FIXED'`)
+    await prisma.$executeRawUnsafe(`UPDATE "shifts" SET "type" = 'HOURLY' WHERE LOWER("name") LIKE '%hourly%' AND "type" = 'FIXED'`)
+  } catch (error) {
+    // A failed schema sync must be visible; do not silently swallow it.
+    console.warn('[shiftService] Shift type normalization skipped:', error?.message || error)
+  }
+}
+
+void synchronizeLegacyShiftTypes()
 
 export function normalizeShiftTypeToEnum(type) {
   if (!type) return 'FIXED'

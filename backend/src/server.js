@@ -15,7 +15,7 @@ const server = app.listen(env.port, async () => {
   console.log(`  Local URL    : http://localhost:${env.port}`)
   console.log(`  Health API   : http://localhost:${env.port}${env.apiPrefix}/health`)
   console.log(`  Environment  : ${env.nodeEnv}`)
-  console.log(`  Target DB    : aliyan_hrms_dev (PostgreSQL 18)`)
+  console.log(`  Target DB    : configured via DATABASE_URL (see Health API)`)
   console.log('-'.repeat(65))
 
   // Non-blocking connection check on startup

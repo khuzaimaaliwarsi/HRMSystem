@@ -39,6 +39,8 @@ export default function ManagerPerformancePage({ isTeamLead = false }) {
   const [teamMembers, setTeamMembers] = useState([]);
 
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
+  const [taskActionError, setTaskActionError] = useState('');
+  const [isRefreshingTasks, setIsRefreshingTasks] = useState(false);
   const [selectedTask, setSelectedTask] = useState(null);
   const [taskToCancel, setTaskToCancel] = useState(null);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
@@ -97,6 +99,18 @@ export default function ManagerPerformancePage({ isTeamLead = false }) {
     }
   };
 
+  const refreshTaskList = async () => {
+    setIsRefreshingTasks(true);
+    setTaskActionError('');
+    try {
+      await syncTasks({ throwOnError: true });
+    } catch (err) {
+      setTaskActionError(err?.message || 'Could not refresh tasks from the server.');
+    } finally {
+      setIsRefreshingTasks(false);
+    }
+  };
+
   useEffect(() => {
     let mounted = true;
 
@@ -134,11 +148,14 @@ export default function ManagerPerformancePage({ isTeamLead = false }) {
     const unsubPerf = performanceService.subscribe(refreshPerformance);
     const unsubEmp = employeeService.subscribe?.(refreshEmployees);
 
-    syncTasks().then(() => {
-      if (mounted) refreshTasks();
-    }).catch((err) => {
-      console.warn('Failed to sync tasks from database:', err);
-    });
+    refreshTaskList();
+
+    // Keep other logged-in portals up to date when this tab regains focus.
+    const onPageFocus = () => {
+      if (document.visibilityState !== 'hidden') refreshTaskList();
+    };
+    window.addEventListener('focus', onPageFocus);
+    document.addEventListener('visibilitychange', onPageFocus);
 
     kpiService.loadKpis().catch((err) => {
       console.warn('Failed to sync KPIs from database:', err);
@@ -150,6 +167,8 @@ export default function ManagerPerformancePage({ isTeamLead = false }) {
 
     return () => {
       mounted = false;
+      window.removeEventListener('focus', onPageFocus);
+      document.removeEventListener('visibilitychange', onPageFocus);
       unsubTasks();
       unsubKpis();
       unsubPerf();
@@ -197,15 +216,24 @@ export default function ManagerPerformancePage({ isTeamLead = false }) {
       {/* Submodule Screen (One Submodule = One Functional Screen) */}
       <div className="bg-slate-50/50 rounded-xl min-h-[400px]">
         {activeTab === 'tasks' && (
-          <TaskTable
+          <div className="space-y-3">
+            <div className="flex items-center justify-end gap-3">
+              {taskActionError && <span role="alert" className="text-xs text-red-700">{taskActionError}</span>}
+              <button type="button" onClick={refreshTaskList} disabled={isRefreshingTasks}
+                className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-50">
+                {isRefreshingTasks ? 'Refreshing...' : 'Refresh Tasks'}
+              </button>
+            </div>
+            <TaskTable
             tasks={teamTasks}
             onUpdateProgress={async (task, p) => {
               try {
+                setTaskActionError('');
                 await taskService.updateTaskProgressAsync(task.id, p, null, currentUser);
-              } catch {
-                taskService.updateTaskProgress(task.id, p, null, currentUser);
+                await refreshTaskList();
+              } catch (err) {
+                setTaskActionError(err?.message || 'Progress update failed; nothing was saved.');
               }
-              loadData();
             }}
             onOpenTask={(task) => {
               setSelectedTask(task);
@@ -221,6 +249,7 @@ export default function ManagerPerformancePage({ isTeamLead = false }) {
             canDelete={false}
             canCancel={canManagerCancel}
           />
+          </div>
         )}
 
         {activeTab === 'reviews' && (
@@ -274,7 +303,7 @@ export default function ManagerPerformancePage({ isTeamLead = false }) {
           }}
           task={selectedTask}
           employees={(safeTeamMembers || []).length > 0 ? safeTeamMembers : [currentUser].filter(Boolean)}
-          onTaskSaved={loadData}
+          onTaskSaved={refreshTaskList}
         />
       )}
 

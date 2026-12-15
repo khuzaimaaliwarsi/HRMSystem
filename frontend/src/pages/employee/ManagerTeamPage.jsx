@@ -8,11 +8,12 @@ import AppIcon from '@/components/common/AppIcon'
 import { cn } from '@/lib/utils'
 
 export function ManagerTeamPage({ isTeamLead = false }) {
-  const { user } = useAuth()
+  const { user: authUser, currentUser } = useAuth()
+  const user = authUser || currentUser
   const [searchParams] = useSearchParams()
   const activeTab = searchParams.get('tab') || 'team'
-  const effectiveRole = user?.role === 'team_lead' || isTeamLead ? 'team_lead' : 'manager'
-  const effectiveManagerId = user?.employeeId || (effectiveRole === 'team_lead' ? 'EMP-005' : 'EMP-003')
+  const effectiveRole = String(user?.role || '').toUpperCase() === 'TEAM_LEAD' || isTeamLead ? 'team_lead' : 'manager'
+  const effectiveManagerId = user?.employee?.employeeCode || user?.employeeId || user?.employee?.id || ''
 
   const [teamMembers, setTeamMembers] = useState(() => {
     if (!effectiveManagerId) return []
@@ -36,19 +37,29 @@ export function ManagerTeamPage({ isTeamLead = false }) {
       setManagerProfile(null)
       return
     }
-    const scopedMembers = employeeService.getAuthorizedTeamEmployees(effectiveManagerId, effectiveRole)
-    setTeamMembers(scopedMembers)
+    const scopedMembers = employeeService.getAuthorizedTeamEmployees(effectiveManagerId, effectiveRole) || []
+    setTeamMembers(Array.isArray(scopedMembers) ? scopedMembers : [])
     setManagerProfile(employeeService.getEmployeeById(effectiveManagerId))
   }, [effectiveManagerId, effectiveRole])
 
   const safeTeamMembers = Array.isArray(teamMembers) ? teamMembers : []
 
   useEffect(() => {
-    const unsubscribe = employeeService.subscribe(() => {
-      loadTeam()
-    })
-    return () => unsubscribe()
+    loadTeam() // Reload whenever authenticated manager changes, not just on directory events.
+    const unsubscribe = employeeService.subscribe(loadTeam)
+    const onPageFocus = () => loadTeam()
+    window.addEventListener('focus', onPageFocus)
+    return () => {
+      unsubscribe?.()
+      window.removeEventListener('focus', onPageFocus)
+    }
   }, [loadTeam])
+
+  useEffect(() => {
+    setSelectedProfileEmployeeId((previous) => (
+      teamMembers.some((emp) => emp?.id === previous) ? previous : (teamMembers[0]?.id || '')
+    ))
+  }, [teamMembers])
 
   const filteredTeam = safeTeamMembers.filter((m) => {
     if (!m) return false
@@ -122,6 +133,11 @@ export function ManagerTeamPage({ isTeamLead = false }) {
               ))}
             </select>
           </div>
+          {!currentProfileEmp && (
+            <p className="rounded-lg border border-slate-200 bg-white p-5 text-xs text-slate-600">
+              No authorized team employee profile is available. Check the reporting hierarchy and refresh the page.
+            </p>
+          )}
           {currentProfileEmp && (
             <EmployeeProfileView
               employee={currentProfileEmp}
