@@ -307,8 +307,12 @@ export class TaskService {
       else if (sNorm === 'BLOCKED') mappedStatus = 'BLOCKED'
       else if (sNorm === 'CANCELLED') mappedStatus = 'CANCELLED'
 
-      if (mappedStatus === 'COMPLETED' && data.progress !== undefined && Number(data.progress) < 100) {
-        throw new AppError('A task cannot be marked Completed with progress less than 100%.', 400, 'VALIDATION_FAILED')
+      if (mappedStatus === 'COMPLETED') {
+        if (data.progress !== undefined && Number(data.progress) < 100) {
+          throw new AppError('A task cannot be marked Completed with progress less than 100%.', 400, 'VALIDATION_FAILED')
+        }
+        // Approval and audit must pass through the dedicated /verify workflow.
+        throw new AppError('Submit work for review and use the authorized task verification action to mark Completed.', 400, 'VERIFICATION_REQUIRED')
       }
 
       updatePayload.status = mappedStatus

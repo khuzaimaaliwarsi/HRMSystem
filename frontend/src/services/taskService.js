@@ -136,14 +136,23 @@ class TaskService {
         list = list.filter((t) => t.assignedToId === myId || t.assignedToCuid === myId);
       } else if (userRole === 'manager' || userRole === 'dept_manager') {
         // Manager sees tasks in their department, assigned to self, or direct reports
+        const managerProfile = employeeService.getEmployeeById?.(myId);
         const teamMembers = employeeService.getDirectReports(myId) || [];
-        const allowedIds = new Set([myId, ...teamMembers.map((m) => m.id), ...teamMembers.map((m) => m.cuid).filter(Boolean)]);
-        const deptId = requestingUser.departmentId;
+        const allowedIds = new Set(
+          [myId, managerProfile?.id, managerProfile?.cuid,
+            ...teamMembers.flatMap((m) => [m.id, m.cuid, m.employeeCode])]
+            .filter(Boolean).map(String)
+        );
+        const deptIds = new Set(
+          [requestingUser.departmentId, requestingUser.employee?.departmentId, managerProfile?.departmentId]
+            .filter(Boolean).map(String)
+        );
         list = list.filter((t) =>
-          allowedIds.has(t.assignedToId) ||
-          allowedIds.has(t.assignedToCuid) ||
-          t.assignedById === myId ||
-          (deptId && t.departmentId === deptId)
+          allowedIds.has(String(t.assignedToId || '')) ||
+          allowedIds.has(String(t.assignedToCuid || '')) ||
+          allowedIds.has(String(t.assignedById || '')) ||
+          allowedIds.has(String(t.assignedByCuid || '')) ||
+          deptIds.has(String(t.departmentId || ''))
         );
       } else if (userRole === 'team_lead') {
         const teamMembers = employeeService.getDirectReports(myId) || [];
@@ -516,6 +525,30 @@ class TaskService {
 
     const task = { ...list[idx] };
     const normalizedAction = String(action || 'APPROVE').toUpperCase() === 'REVISION' ? 'REVISION' : 'APPROVE';
+
+    // Confirm the actual authenticated session before any privileged write.
+    // Never trust a Manager badge/role stored in React state as authorization.
+    if (typeof window !== 'undefined') {
+      const session = await apiClient.get('/auth/me');
+      const serverActor = session?.user || session;
+      const serverRole = String(serverActor?.role || '').toUpperCase();
+      if (!this._canVerifyTask(serverActor)) {
+        throw new Error(
+          `Task approval blocked: the active browser session is ${serverRole || 'UNKNOWN'}, not an authorized reviewer. ` +
+          'Sign out of other HRMS tabs and log in as Department Manager in a separate browser profile.'
+        );
+      }
+      const screenRole = String(actor?.role || '').toUpperCase();
+      // Frontend portal label MANAGER and backend RBAC role DEPT_MANAGER are equivalent.
+      // Compare normalized names only after /auth/me has verified a privileged role.
+      const canonicalScreenRole = screenRole === 'MANAGER' ? 'DEPT_MANAGER' : screenRole;
+      if (canonicalScreenRole && canonicalScreenRole !== serverRole) {
+        throw new Error(
+          `HRMS session mismatch: this screen shows ${screenRole}, but the server authenticates ${serverRole}. ` +
+          'Sign out and open the intended portal in a separate browser profile.'
+        );
+      }
+    }
 
     if (typeof window !== 'undefined' && apiClient?.patch) {
       const targetId = task.backendId || task.cuid || task.id;

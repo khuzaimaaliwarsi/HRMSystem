@@ -1614,7 +1614,7 @@ export async function syncPoliciesAndSettings() {
 /**
  * 8. Synchronize Task Management & Deliverables (PostgreSQL-backed)
  */
-export async function syncTasks() {
+export async function syncTasks({ throwOnError = false } = {}) {
   const requestId = ++latestTaskSyncRequest
   try {
     const res = await apiClient.get('/tasks')
@@ -1711,9 +1711,12 @@ export async function syncTasks() {
       if (requestId !== latestTaskSyncRequest) return
       taskService.memoryStorage['isysware_hrms_f07_tasks_v1'] = mapped
       taskService._notify?.()
+      return mapped
     }
+    if (throwOnError) throw new Error('Unexpected response when refreshing task list.')
   } catch (err) {
     console.warn('[BackendSync] Tasks sync non-fatal error:', err?.message || err)
+    if (throwOnError) throw err
   }
 }
 

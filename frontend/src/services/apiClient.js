@@ -102,6 +102,18 @@ async function request(endpoint, options = {}, isRetry = false) {
     fetchOptions.body = JSON.stringify(options.body)
   }
 
+  // The browser HRMS session is authenticated by HttpOnly cookies. If an old
+  // Bearer token remains in memory after switching portal accounts/tabs, the
+  // backend would prefer that stale token over the active cookie and may treat
+  // a Manager approval as an Employee request. Never mix two browser identities.
+  // Server/non-browser callers may still send an explicit Bearer token.
+  if (typeof window !== 'undefined') {
+    const cookieSessionHeaders = { ...(fetchOptions.headers || {}) }
+    delete cookieSessionHeaders.Authorization
+    delete cookieSessionHeaders.authorization
+    fetchOptions.headers = cookieSessionHeaders
+  }
+
   let response
   const method = String(fetchOptions.method || 'GET').toUpperCase()
   const isSafeIdempotent = method === 'GET' || method === 'HEAD'

@@ -9,7 +9,7 @@ async function main() {
         "departmentId" TEXT NOT NULL,
         "department" TEXT NOT NULL,
         "metricType" TEXT NOT NULL DEFAULT 'Percentage',
-        "targetValue" DOUBLE PRECISION NOT NULL,hello
+        "targetValue" DOUBLE PRECISION NOT NULL,
         "weightPercent" DOUBLE PRECISION NOT NULL,
         "reviewCycle" TEXT NOT NULL DEFAULT 'Quarterly',
         "description" TEXT,
