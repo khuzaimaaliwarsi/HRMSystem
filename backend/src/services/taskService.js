@@ -113,8 +113,9 @@ export class TaskService {
             { teamId: actorDeptId }
           ]
         })
-      } else if (user?.employeeId) {
-        andConditions.push({ assigneeId: user.employeeId })
+      } else {
+        // No organizational scope: never send company-wide tasks to an unlinked manager.
+        andConditions.push({ id: '__NO_AUTHORIZED_DEPARTMENT_SCOPE__' })
       }
     }
 
@@ -200,6 +201,13 @@ export class TaskService {
       }
     })
     if (!assignee) throw new AppError('Assignee employee not found', 404, 'NOT_FOUND')
+
+    if (actorUser?.role === 'DEPT_MANAGER') {
+      const authorizedDeptId = this._getActorDepartmentId(actorUser)
+      if (!authorizedDeptId || assignee.departmentId !== authorizedDeptId) {
+        throw new AppError('Access denied: You may assign tasks only within your authorized department.', 403, 'FORBIDDEN')
+      }
+    }
 
     const taskCode = data.taskCode || await this._generateTaskCode()
 
