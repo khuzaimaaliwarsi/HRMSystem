@@ -131,6 +131,15 @@ class TaskService {
     if (requestingUser) {
       const userRole = String(requestingUser.role || '').toLowerCase();
       const myId = requestingUser.employeeId || requestingUser.id;
+      const backendViewerId = String(requestingUser.id || requestingUser.userId || '');
+      // Tasks fetched under another authenticated account must never remain
+      // visible after a portal/account switch, even before the next refresh.
+      list = list.filter((t) => !t.backendScopedForUserId || (
+        requestingUser.isRealBackend === true &&
+        backendViewerId !== '' &&
+        t.backendScopedForUserId === backendViewerId &&
+        t.backendScopedForUserRole === userRole
+      ));
 
       if (userRole === 'employee') {
         list = list.filter((t) => t.assignedToId === myId || t.assignedToCuid === myId);
@@ -147,12 +156,20 @@ class TaskService {
           [requestingUser.departmentId, requestingUser.employee?.departmentId, managerProfile?.departmentId]
             .filter(Boolean).map(String)
         );
+        // /tasks is already scoped by backend authorization for the authenticated
+        // manager. The client-side directory may not reflect backend-managed
+        // departments or indirect reports, so do not remove API-authorized tasks.
+        // Only trust this exception when the task was fetched for THIS session.
         list = list.filter((t) =>
-          allowedIds.has(String(t.assignedToId || '')) ||
-          allowedIds.has(String(t.assignedToCuid || '')) ||
-          allowedIds.has(String(t.assignedById || '')) ||
-          allowedIds.has(String(t.assignedByCuid || '')) ||
-          deptIds.has(String(t.departmentId || ''))
+          // Server-scoped tasks are already authorized for this exact viewer;
+          // do not re-scope them using incomplete client-side organization data.
+          t.backendScopedForUserId ? true : (
+            allowedIds.has(String(t.assignedToId || '')) ||
+            allowedIds.has(String(t.assignedToCuid || '')) ||
+            allowedIds.has(String(t.assignedById || '')) ||
+            allowedIds.has(String(t.assignedByCuid || '')) ||
+            deptIds.has(String(t.departmentId || ''))
+          )
         );
       } else if (userRole === 'team_lead') {
         const teamMembers = employeeService.getDirectReports(myId) || [];
