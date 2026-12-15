@@ -5,6 +5,7 @@ import { PORTAL_CONFIG } from '@/config/navigation'
 import AppIcon from '@/components/common/AppIcon'
 import BrandLogo from '@/components/common/BrandLogo'
 import { cn } from '@/lib/utils'
+import './AppSidebar.css'
 
 export function AppSidebar({
   collapsed = false,
@@ -142,7 +143,7 @@ export function AppSidebar({
       </div>
 
       {/* Navigation Scrollable Area */}
-      <div className="flex-1 overflow-y-auto py-3 px-3 space-y-4 text-left scrollbar-thin scrollbar-thumb-slate-700/80 scrollbar-track-transparent">
+      <div className="sidebar-nav-scroll flex-1 overflow-y-auto py-3 px-3 space-y-4 text-left">
         {config.menuGroups.map((group, groupIdx) => (
           <div key={groupIdx} className="space-y-1">
             {(!collapsed || isMobile) && group.groupLabel ? (
@@ -211,7 +212,7 @@ export function AppSidebar({
                         }}
                         aria-expanded={isExpanded}
                         aria-label={`Toggle ${item.label} submodules`}
-                        className="p-2 mr-1 text-slate-400 hover:text-white rounded-lg hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+                        className="p-2 mr-1 appearance-none border-0 rounded-none bg-transparent hover:bg-transparent active:bg-transparent focus:bg-transparent text-slate-400 hover:text-white focus-visible:text-blue-300 transition-colors cursor-pointer shrink-0 shadow-none hover:shadow-none focus:outline-none focus-visible:outline-none focus:ring-0 focus-visible:ring-0"
                       >
                         <AppIcon
                           name={isExpanded ? "chevronDown" : "chevronRight"}

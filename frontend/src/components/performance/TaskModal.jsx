@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { employeeService } from '../../services/employeeService'; import taskService from '../../services/taskService';
 import { useAuth } from '../../context/AuthContext';
+import './TaskModal.css';
 
 export default function TaskModal({ isOpen, onClose, task = null, employees = [], onTaskSaved }) {
   const { currentUser } = useAuth();
@@ -167,10 +169,10 @@ export default function TaskModal({ isOpen, onClose, task = null, employees = []
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
-      <div className="bg-white rounded-xl shadow-2xl max-w-xl w-full my-6 overflow-hidden border border-slate-200 animate-in fade-in zoom-in duration-150">
-        <div className="px-6 py-4 bg-navy-950 text-white flex justify-between items-center">
+  return createPortal(
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-sm p-3 sm:p-4 overflow-hidden" role="dialog" aria-modal="true" aria-label={isEditing ? `Task Details: ${task.id}` : 'Create New Deliverable / Task'}>
+      <div className="bg-white rounded-xl shadow-2xl max-w-xl w-full min-h-0 flex flex-col overflow-hidden border border-slate-200 animate-in fade-in zoom-in duration-150" style={{ maxHeight: 'calc(100dvh - 2rem)' }}>
+        <div className="px-5 py-3 sm:px-6 sm:py-4 bg-navy-950 text-white flex justify-between items-center shrink-0">
           <div>
             <h3 className="text-base font-bold">
               {isEditing ? `Task Details: ${task.id}` : 'Create New Deliverable / Task'}
@@ -190,7 +192,8 @@ export default function TaskModal({ isOpen, onClose, task = null, employees = []
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 text-xs">
+        <form onSubmit={handleSubmit} className="min-h-0 flex-1 flex flex-col text-xs">
+          <div className="task-modal-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain space-y-4 p-5 sm:p-6">
           {error && (
             <div className="p-2.5 bg-red-50 text-red-700 rounded-lg border border-red-200 flex items-center gap-2">
               <i className="fa-solid fa-circle-exclamation"></i>
@@ -423,7 +426,7 @@ export default function TaskModal({ isOpen, onClose, task = null, employees = []
           {isEditing && task.comments && task.comments.length > 0 && (
             <div>
               <label className="block font-semibold text-slate-700 mb-1">Activity & Discussion Log</label>
-              <div className="space-y-2 max-h-32 overflow-y-auto p-2 bg-slate-50 rounded-lg border border-slate-200">
+              <div className="task-modal-scroll space-y-2 max-h-32 overflow-y-auto p-2 bg-slate-50 rounded-lg border border-slate-200">
                 {task.comments.map((c) => (
                   <div key={c.id} className="text-[11px] p-2 bg-white rounded border border-slate-100">
                     <div className="flex justify-between text-slate-400 text-[10px]">
@@ -459,7 +462,9 @@ export default function TaskModal({ isOpen, onClose, task = null, employees = []
             </div>
           )}
 
-          <div className="pt-2 flex justify-end gap-3 border-t border-slate-100">
+          </div>
+
+          <div className="shrink-0 flex flex-wrap justify-end gap-3 border-t border-slate-200 bg-white px-5 py-3 sm:px-6">
             <button
               type="button"
               onClick={onClose}
@@ -478,6 +483,7 @@ export default function TaskModal({ isOpen, onClose, task = null, employees = []
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

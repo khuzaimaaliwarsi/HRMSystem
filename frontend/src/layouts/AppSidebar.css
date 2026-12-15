@@ -1,0 +1,37 @@
+/* Sidebar navigation scrollbar: preserve navy thumb on hover and drag/click. */
+.sidebar-nav-scroll {
+  color-scheme: dark;
+}
+
+/* Firefox uses standard scrollbar properties. Scope them to Firefox so
+   Chromium can honor the WebKit :hover / :active thumb rules below. */
+@supports (-moz-appearance: none) {
+  .sidebar-nav-scroll,
+  .sidebar-nav-scroll:hover,
+  .sidebar-nav-scroll:active,
+  .sidebar-nav-scroll:focus-within {
+    scrollbar-width: thin;
+    scrollbar-color: #1d3154 #0b132b;
+  }
+}
+
+.sidebar-nav-scroll::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+  background-color: #0b132b;
+}
+
+.sidebar-nav-scroll::-webkit-scrollbar-track,
+.sidebar-nav-scroll::-webkit-scrollbar-track:hover,
+.sidebar-nav-scroll::-webkit-scrollbar-track:active {
+  background-color: #0b132b;
+}
+
+.sidebar-nav-scroll::-webkit-scrollbar-thumb,
+.sidebar-nav-scroll::-webkit-scrollbar-thumb:hover,
+.sidebar-nav-scroll::-webkit-scrollbar-thumb:active {
+  background-color: #1d3154;
+  border: 1px solid #0b132b;
+  border-radius: 9999px;
+  box-shadow: none;
+}
