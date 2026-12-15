@@ -7,6 +7,7 @@
 import { verifyAccessToken } from '../utils/jwt.js'
 import { prisma } from '../config/database.js'
 import { sendError } from '../utils/response.js'
+import { getManagerDepartmentScope } from '../utils/managerDepartmentScope.js'
 
 /**
  * Extracts and verifies JWT access token from Authorization header or HttpOnly cookie.
@@ -65,7 +66,9 @@ export async function authenticate(req, res, next) {
       role: user.role,
       isProtected: user.isProtected,
       employeeId: user.employeeId,
-      employee: user.employee
+      employee: user.employee,
+      // Resolve privileged department authorization only on the server.
+      departmentId: user.role === 'DEPT_MANAGER' ? getManagerDepartmentScope(user) : user.employee?.departmentId || null
     }
 
     next()

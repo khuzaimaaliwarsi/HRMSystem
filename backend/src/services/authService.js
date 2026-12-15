@@ -6,6 +6,7 @@
 
 import { prisma } from '../config/database.js'
 import env from '../config/env.js'
+import { getManagerDepartmentScope } from '../utils/managerDepartmentScope.js'
 import {
   hashPassword,
   verifyPassword,
@@ -23,7 +24,13 @@ import { generateAccessToken } from '../utils/jwt.js'
 export function sanitizeUser(user) {
   if (!user) return null
   const { passwordHash, failedLoginAttempts, lockedUntil, ...sanitized } = user
-  return sanitized
+  return {
+    ...sanitized,
+    // Department scope is sourced from the linked employee or server-owned manager mapping.
+    departmentId: user.role === 'DEPT_MANAGER'
+      ? getManagerDepartmentScope(user)
+      : user.employee?.departmentId || null
+  }
 }
 
 /**
