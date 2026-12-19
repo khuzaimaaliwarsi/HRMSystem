@@ -1,3 +1,4 @@
+import { useAuth } from '@/context/useAuth'
 import React, { useState, useEffect, useCallback } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { employeeService } from '@/services/employeeService'
@@ -13,6 +14,9 @@ import Alert from '@/components/common/Alert'
 import AppIcon from '@/components/common/AppIcon'
 
 export function HrAdminEmployeePage() {
+  const { user } = useAuth()
+  const actorName = user?.displayName || user?.name || user?.username || user?.email || 'Authenticated User'
+  const actorLabel = `${actorName} (HR / Admin)`
   const [searchParams] = useSearchParams()
   const activeTab = searchParams.get('tab') || 'directory'
   const [employees, setEmployees] = useState(() => employeeService.getEmployees())
@@ -132,7 +136,7 @@ export function HrAdminEmployeePage() {
     try {
       const isCurrentlyInactive = (emp.status || '').toLowerCase() === 'inactive' || (emp.status || '').toLowerCase() === 'separated' || (emp.status || '').toLowerCase() === 'suspended'
       if (isCurrentlyInactive) {
-        await employeeService.activateEmployeeAsync(emp.id, 'Re-activated via Directory Action', 'Ayesha Khan (HR Admin)')
+        await employeeService.activateEmployeeAsync(emp.id, 'Re-activated via Directory Action', actorLabel)
         setNotification({
           type: 'success',
           message: `Employee ${emp.name} (${emp.id}) has been set to Active.`
@@ -261,7 +265,7 @@ export function HrAdminEmployeePage() {
           onToggleTeamAssignment={(assignmentId, actor) => employeeService.toggleTeamAssignmentStatus(assignmentId, actor)}
           onDeleteTeamAssignment={(assignmentId, actor) => employeeService.deleteTeamAssignment(assignmentId, actor)}
           onRemoveTeamAssignment={(assignmentId, reason, actor) => employeeService.removeTeamAssignment(assignmentId, reason, actor)}
-          actor="Ayesha Khan (Lead People Operations)"
+          actor={actorLabel}
         />
       ) : activeTab === 'profiles' ? (
         <div className="space-y-4">
@@ -378,7 +382,7 @@ export function HrAdminEmployeePage() {
         teams={teams}
         designations={designations}
         allEmployees={employees}
-        actor="Ayesha Khan (Lead People Operations)"
+        actor={actorLabel}
       />
 
       {/* Promotion / Transfer Modal */}
@@ -395,7 +399,7 @@ export function HrAdminEmployeePage() {
           teams={teams}
           designations={designations}
           allEmployees={employees}
-          currentActor="Ayesha Khan (HR Admin)"
+          currentActor={actorLabel}
           onSuccess={(res) => {
             setNotification({
               type: 'success',
@@ -416,7 +420,7 @@ export function HrAdminEmployeePage() {
           }}
           employee={deactivatingEmployee}
           allEmployees={employees}
-          currentActor="Ayesha Khan (HR Admin)"
+          currentActor={actorLabel}
           onSuccess={async ({ employeeId, successorId }) => {
             setNotification({
               type: 'success',

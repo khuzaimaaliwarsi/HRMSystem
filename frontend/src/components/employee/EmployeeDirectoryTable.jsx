@@ -1,7 +1,8 @@
-import React, { useState, useMemo } from 'react'
+import React, { useState, useMemo, useEffect, useRef } from 'react'
 import { cn } from '@/lib/utils'
 import { reportExcelExporter } from '@/services/reportExcelExporter'
 import KPICard from '@/components/common/KPICard'
+import { compareEmployeesNewestFirst } from '@/lib/employeeDirectorySort.mjs'
 
 export function EmployeeDirectoryTable({
   employees = [],
@@ -27,6 +28,16 @@ export function EmployeeDirectoryTable({
   const pageSize = 8
 
   const safeEmployees = Array.isArray(employees) ? employees : []
+
+  // After onboarding, always show the newest employee on page 1.
+  // Other list updates and filters keep their existing behavior.
+  const previousHeadcountRef = useRef(safeEmployees.length)
+  useEffect(() => {
+    if (safeEmployees.length > previousHeadcountRef.current) {
+      setCurrentPage(1)
+    }
+    previousHeadcountRef.current = safeEmployees.length
+  }, [safeEmployees.length])
 
   // Calculate Metrics for the 4 Top KPI Cards
   const totalHeadcount = safeEmployees.length
@@ -83,7 +94,7 @@ export function EmployeeDirectoryTable({
       }
 
       return true
-    })
+    }).sort(compareEmployeesNewestFirst) // Newest registered employee first; do not mutate service data.
   }, [employees, searchQuery, selectedDept, selectedDesig, selectedStatus, selectedType])
 
   // Pagination

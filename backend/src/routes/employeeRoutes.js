@@ -5,6 +5,7 @@
 
 import { Router } from 'express'
 import employeeService from '../services/employeeService.js'
+import { onboardEmployeeWithInitialSalary } from '../services/employeeSalaryOnboardingService.js'
 import { authenticate, requireRoles, requireEmployeeScope } from '../middleware/auth.js'
 import { sendSuccess } from '../utils/response.js'
 
@@ -34,6 +35,20 @@ router.post('/', requireRoles('SUPER_ADMIN', 'HR_ADMIN'), async (req, res, next)
   try {
     const employee = await employeeService.createEmployee(req.body, req.user?.id)
     return sendSuccess(res, employee, { message: 'Employee created successfully' }, 201)
+  } catch (err) {
+    next(err)
+  }
+})
+
+/**
+ * POST /api/v1/employees/onboard-with-salary
+ * Creates employee + initial monthly salary + audit in ONE DB transaction.
+ * Old /employees endpoint stays available for existing internal workflows/tests.
+ */
+router.post('/onboard-with-salary', requireRoles('SUPER_ADMIN', 'HR_ADMIN'), async (req, res, next) => {
+  try {
+    const result = await onboardEmployeeWithInitialSalary(req.body, req.user)
+    return sendSuccess(res, result, { message: 'Employee and initial salary created together' }, 201)
   } catch (err) {
     next(err)
   }
