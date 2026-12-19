@@ -734,7 +734,7 @@ class PayrollService {
       : (item.netSalary !== undefined && item.netSalary !== null ? Number(item.netSalary) : Math.max(0, grossSalary - totalDeductions))
 
     const approvedBy = isApproved
-      ? (run.approvedBy || (run.approvedById ? 'Super Admin' : (run.approvedByName || 'Super Admin')))
+      ? (item.approvedBy || run.approvedByName || null)
       : 'Pending Review / Draft'
 
     return {
@@ -744,7 +744,10 @@ class PayrollService {
       period: run.period || run.runNumber,
       periodName: run.periodName || run.period,
       fiscalYear: run.fiscalYear || '2026-2027',
-      workingDays: item.calendarDays || item.workingDays || 30,
+      workingDays: item.calendarDays ?? item.workingDays ?? null,
+      calendarDays: item.calendarDays ?? null,
+      payableDays: item.payableDays ?? null,
+      preparedBy: run.processedByName || run.preparedByName || null,
       daysPresent: item.daysPresent !== undefined && item.daysPresent !== null ? Number(item.daysPresent) : 0,
       unpaidLeaves: item.unpaidLeaveDays ?? 0,
       basicSalary,

@@ -1021,8 +1021,8 @@ export async function syncPayroll() {
               localEmployee?.designation ||
               entry.designation ||
               '',
-            calendarDays: entry.calendarDays ?? 31,
-            payableDays: Number(entry.payableDays ?? entry.calendarDays ?? 31),
+            calendarDays: entry.calendarDays ?? null,
+            payableDays: entry.payableDays == null ? null : Number(entry.payableDays),
             unpaidLeaveDays: Number(entry.unpaidLeaveDays ?? 0),
             basicSalary,
             houseRentAllowance,
@@ -1058,7 +1058,7 @@ export async function syncPayroll() {
             paymentStatus: entry.paymentStatus || 'UNPAID',
             transactionReference: entry.transactionReference || null,
             approvalStatus: entry.approvalStatus || (['APPROVED', 'DISBURSED', 'POSTED'].includes(String(r.status || '').toUpperCase()) ? 'APPROVED' : 'PENDING'),
-            approvedBy: entry.approvedByName || entry.approvedBy || (['APPROVED', 'DISBURSED', 'POSTED'].includes(String(r.status || '').toUpperCase()) ? 'Super Admin' : null),
+            approvedBy: entry.approvedByName || r.approvedByName || null,
             approvedAt: entry.approvedAt || (['APPROVED', 'DISBURSED', 'POSTED'].includes(String(r.status || '').toUpperCase()) ? (r.approvedAt || r.disbursedAt) : null),
             rejectionReason: entry.rejectionReason || null
           }
@@ -1183,7 +1183,12 @@ export async function syncPayroll() {
           periodName: ps.payrollRun?.payrollPeriod
             ? new Date(`${ps.payrollRun.payrollPeriod.year}-${String(ps.payrollRun.payrollPeriod.month).padStart(2, '0')}-01T12:00:00Z`).toLocaleString('en-US', { month: 'long', year: 'numeric' })
             : periodCode,
-          workingDays: ps.calendarDays ?? 30,
+          workingDays: ps.calendarDays ?? null,
+          calendarDays: ps.calendarDays ?? null,
+          payableDays: ps.payableDays == null ? null : Number(ps.payableDays),
+          preparedBy: ps.payrollRun?.processedByName || null,
+          approvedBy: ps.payrollRun?.approvedByName || null,
+          approvedAt: ps.payrollRun?.approvedAt || null,
           daysPresent: Number(ps.daysPresent ?? 0),
           unpaidLeaves: Number(ps.unpaidLeaveDays ?? 0),
           overtimeHours: Number(ps.overtimeHours ?? 0),

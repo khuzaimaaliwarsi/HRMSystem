@@ -21,6 +21,14 @@ import { loanService } from './loanService.js'
 import { getKarachiDate } from '../utils/time.js'
 import { payrollTaxService } from './payrollTaxService.js'
 
+// Resolve only the actor IDs belonging to the authorized payroll records.
+async function resolvePayslipActors(runs, extraIds = []) {
+  const ids = [...new Set([...runs.flatMap(r => [r?.processedById, r?.approvedById]), ...extraIds].filter(Boolean))];
+  if (!ids.length) return new Map();
+  const users = await prisma.$queryRaw(Prisma.sql`SELECT "id", "displayName", "username" FROM "users" WHERE "id" IN (${Prisma.join(ids)})`);
+  return new Map(users.map(u => [u.id, String(u.displayName || u.username || '').trim() || null]));
+}
+
 function toUtcCalendarDate(value) {
   if (!value) return null
   const date = value instanceof Date ? value : new Date(value)
@@ -622,6 +630,7 @@ export const payrollService = {
       }
     }
 
+    const actorNames = await resolvePayslipActors(runs, approvalLogs.map(log => log.actorUserId));
     return runs.map((run) => {
       const isRunApproved = ['APPROVED', 'DISBURSED', 'POSTED'].includes(String(run.status || '').toUpperCase());
       const entriesWithApproval = (run.entries || []).map((entry) => {
@@ -658,7 +667,17 @@ export const payrollService = {
         };
       });
 
-      const runWithEntries = { ...run, entries: entriesWithApproval };
+      const runWithEntries = {
+        ...run,
+        processedByName: actorNames.get(run.processedById) || null,
+        approvedByName: actorNames.get(run.approvedById) || null,
+        entries: entriesWithApproval.map(entry => ({
+          ...entry,
+          approvedByName: entry.approvalStatus === 'APPROVED'
+            ? (actorNames.get(entry.approvedById) || (entry.approvedById ? entry.approvedByName : null) || actorNames.get(run.approvedById) || null)
+            : null
+        }))
+      };
       return {
         ...runWithEntries,
         ...assessPayrollRunReconciliation(runWithEntries)
@@ -2604,6 +2623,9 @@ export const payrollService = {
             runNumber: true,
             runDate: true,
             status: true,
+            processedById: true,
+            approvedById: true,
+            approvedAt: true,
             payrollPeriod: true
           }
         },
@@ -2620,6 +2642,7 @@ export const payrollService = {
       }
     })
 
+    const actorNames = await resolvePayslipActors(payslips.map(ps => ps.payrollRun).filter(Boolean));
     const slipsWithAttendance = await Promise.all(
       payslips.map(async (ps) => {
         const periodStart = ps.payrollRun?.payrollPeriod?.startDate
@@ -2636,6 +2659,7 @@ export const payrollService = {
         }
         return {
           ...ps,
+          payrollRun: ps.payrollRun ? { ...ps.payrollRun, processedByName: actorNames.get(ps.payrollRun.processedById) || null, approvedByName: actorNames.get(ps.payrollRun.approvedById) || null } : null,
           daysPresent: actualPresent
         }
       })
@@ -2695,6 +2719,7 @@ export const payrollService = {
       statutoryLiability = 0
     }
 
+    const actorNames = await resolvePayslipActors([entry.payrollRun]);
     const actualPresentCount = await prisma.attendanceRecord.count({
       where: {
         employeeId: entry.employeeId,
@@ -2708,6 +2733,8 @@ export const payrollService = {
 
     return {
       id: entry.id,
+      preparedBy: actorNames.get(entry.payrollRun.processedById) || null,
+      approvedBy: actorNames.get(entry.payrollRun.approvedById) || null,
       payslipNumber: `SLIP-${entry.payrollRun.payrollPeriod.periodCode}-${entry.employee.employeeCode}`,
       period: entry.payrollRun.payrollPeriod.periodCode,
       runNumber: entry.payrollRun.runNumber,

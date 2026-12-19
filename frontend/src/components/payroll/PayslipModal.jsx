@@ -1,4 +1,5 @@
-import React, { useEffect } from 'react';
+import { printPayslip } from '../../lib/printPayslip';
+import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import AppIcon from '@/components/common/AppIcon';
 
@@ -8,8 +9,9 @@ function numberToWords(num) {
   const a = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
   const b = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
 
-  const n = Math.round(num);
-  if (n === 0) return 'Zero Rupees Only';
+  const minor = Math.round(Number(num) * 100);
+  const n = Math.floor(minor / 100);
+  const paisa = minor % 100;
 
   function convertHundreds(val) {
     let str = '';
@@ -38,10 +40,11 @@ function numberToWords(num) {
   if (thousand > 0) result += convertHundreds(thousand) + ' Thousand ';
   if (hundred > 0) result += convertHundreds(hundred);
 
-  return (result.trim() + ' Rupees Only').replace(/\s+/g, ' ');
+  return ((result.trim() || 'Zero') + ' Rupees' + (paisa ? ' and ' + convertHundreds(paisa) + ' Paisa' : '') + ' Only').replace(/\s+/g, ' ');
 }
 
 export default function PayslipModal({ payslip, isOpen, onClose }) {
+  const printRef = useRef(null);
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e) => {
@@ -53,11 +56,9 @@ export default function PayslipModal({ payslip, isOpen, onClose }) {
 
   if (!isOpen || !payslip) return null;
 
-  const handlePrint = () => {
-    window.print();
-  };
+  const handlePrint = () => printPayslip(payslip, { isDraft: isDraftRun, amountInWords });
 
-  const amountInWords = numberToWords(payslip.netPay);
+  const amountInWords = numberToWords(payslip.netPay ?? payslip.netPayable);
   const statusUpper = String(payslip.status || payslip.paymentStatus || '').toUpperCase();
   const runStatusUpper = String(payslip.runStatus || '').toUpperCase();
   const isApprovedRun = (['APPROVED', 'FINALIZED', 'POSTED', 'DISBURSED'].includes(statusUpper) ||
@@ -105,7 +106,7 @@ export default function PayslipModal({ payslip, isOpen, onClose }) {
         </div>
 
         {/* Printable Payslip Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-4.5 text-slate-800 space-y-3 print:overflow-visible print:p-0" id="printable-payslip">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-4.5 text-slate-800 space-y-3 print:overflow-visible print:p-0" id="printable-payslip" ref={printRef}>
           {/* Header */}
           <div className="flex justify-between items-start border-b-2 border-navy-900 pb-2">
             <div>
@@ -173,11 +174,12 @@ export default function PayslipModal({ payslip, isOpen, onClose }) {
           </div>
 
           {/* Attendance Snapshot */}
-          <div className="grid grid-cols-4 gap-2 text-center text-[10.5px] py-1.5 px-2 bg-blue-50/50 rounded-lg border border-blue-100">
+          <div className="grid grid-cols-5 gap-2 text-center text-[10.5px] py-1.5 px-2 bg-blue-50/50 rounded-lg border border-blue-100">
             <div>
-              <span className="block text-[8.5px] text-slate-500 uppercase font-semibold">Working Days</span>
-              <span className="font-bold text-navy-950">{payslip.workingDays || payslip.calendarDays || 30}</span>
+              <span className="block text-[8.5px] text-slate-500 uppercase font-semibold">Calendar Days</span>
+              <span className="font-bold text-navy-950">{payslip.calendarDays ?? payslip.workingDays ?? "—"}</span>
             </div>
+            <div><span className="block text-[8.5px] text-slate-500 uppercase font-semibold">Payable Days</span><span className="font-bold text-navy-950">{payslip.payableDays ?? "—"}</span></div>
             <div>
               <span className="block text-[8.5px] text-slate-500 uppercase font-semibold">Days Present</span>
               <span className="font-bold text-emerald-700">{payslip.daysPresent !== undefined && payslip.daysPresent !== null ? payslip.daysPresent : 0}</span>
@@ -348,13 +350,13 @@ export default function PayslipModal({ payslip, isOpen, onClose }) {
           <div className="pt-2 border-t border-slate-200 grid grid-cols-2 gap-4 text-[9.5px] text-slate-500">
             <div>
               <div className="border-b border-slate-300 pb-0.5 font-semibold text-slate-700">
-                Prepared By: HR / Payroll Officer
+                Prepared By: {payslip.preparedBy || "Not available"}
               </div>
               <p className="mt-0.5">Verified with canonical attendance & leave records.</p>
             </div>
             <div>
               <div className="border-b border-slate-300 pb-0.5 font-semibold text-slate-700">
-                {isDraftRun ? 'Approved By: Pending Review / Draft' : `Approved By: ${payslip.approvedBy || 'Super Admin Authority'}`}
+                {isDraftRun ? 'Approved By: Pending Review / Draft' : `Approved By: ${payslip.approvedBy || 'Not available'}`}
               </div>
               <p className="mt-0.5">
                 {isDraftRun
