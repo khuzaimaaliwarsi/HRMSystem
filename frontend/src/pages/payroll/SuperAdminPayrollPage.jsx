@@ -25,6 +25,9 @@ import PayslipModal from '../../components/payroll/PayslipModal';
 import EmployeePayrollBreakdownTable from '../../components/payroll/EmployeePayrollBreakdownTable';
 import RefreshDraftConfirmModal from '../../components/payroll/RefreshDraftConfirmModal';
 
+const currentMonth = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+const runPeriod = (run) => run?.payrollPeriod?.periodCode || run?.period;
+
 export default function SuperAdminPayrollPage() {
   const { currentUser } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -59,9 +62,9 @@ export default function SuperAdminPayrollPage() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [breakdownPeriod, setBreakdownPeriodState] = useState(() => {
     try {
-      return sessionStorage.getItem('hrms_selected_payroll_period') || '2026-11';
+      return sessionStorage.getItem('hrms_selected_payroll_period') || currentMonth();
     } catch {
-      return '2026-11';
+      return currentMonth();
     }
   });
 
@@ -75,7 +78,7 @@ export default function SuperAdminPayrollPage() {
   };
 
   // Period generator
-  const [newRunPeriod, setNewRunPeriod] = useState('2026-11');
+  const newRunPeriod = breakdownPeriod;
   const [isGenerating, setIsGenerating] = useState(false);
   const [actionMessage, setActionMessage] = useState(null);
 
@@ -150,12 +153,14 @@ export default function SuperAdminPayrollPage() {
   }, []);
 
   const handleGenerateRun = async () => {
+    const requestedPeriod = newRunPeriod;
     setIsGenerating(true);
     setActionMessage(null);
     try {
       const createdRun = await apiClient.post('/payroll/runs/generate', { periodCode: newRunPeriod });
       await syncPayroll();
       loadData();
+      setBreakdownPeriod(requestedPeriod);
       const headcount = createdRun?.totalEmployees ?? createdRun?.entries?.length ?? 0;
       setActionMessage({
         type: 'success',
@@ -354,6 +359,7 @@ export default function SuperAdminPayrollPage() {
   };
 
   const handleConfirmRefreshDraft = async (runId) => {
+    const targetPeriod = runPeriod(payrollRuns.find(r => String(r.id) === String(runId)));
     setIsRefreshing(true);
     setActionMessage(null);
     try {
@@ -362,6 +368,7 @@ export default function SuperAdminPayrollPage() {
       });
       await syncPayroll();
       loadData();
+      if (targetPeriod) setBreakdownPeriod(targetPeriod);
       setIsRefreshModalOpen(false);
       setRefreshRunTarget(null);
       const headcount = refreshedRun?.totalEmployees ?? refreshedRun?.entries?.length ?? 0;
@@ -373,6 +380,7 @@ export default function SuperAdminPayrollPage() {
       try {
         payrollService.refreshDraftRun(runId, currentUser);
         loadData();
+        if (targetPeriod) setBreakdownPeriod(targetPeriod);
         setIsRefreshModalOpen(false);
         setRefreshRunTarget(null);
         setActionMessage({
@@ -449,6 +457,7 @@ export default function SuperAdminPayrollPage() {
   };
 
   const handleViewRun = (run) => {
+    if (runPeriod(run)) setBreakdownPeriod(runPeriod(run));
     setSelectedRun(run);
   };
 
@@ -504,20 +513,9 @@ export default function SuperAdminPayrollPage() {
     { id: 'payments', label: 'Bank Advice & Payments', icon: 'fa-building-columns' },
   ];
 
-  const latestActiveRun = payrollRuns.find((r) => String(r.status || '').toUpperCase() !== 'VOID') || null;
-  const selectedRunForPeriod = useMemo(() => {
-    if (!breakdownPeriod) return latestActiveRun;
-    return payrollRuns.find((r) =>
-      String(r.status || '').toUpperCase() !== 'VOID' && (
-        r.period === breakdownPeriod ||
-        r.runNumber === breakdownPeriod ||
-        r.id === breakdownPeriod ||
-        r.payrollPeriod?.periodCode === breakdownPeriod ||
-        r.periodName?.toLowerCase() === breakdownPeriod.toLowerCase() ||
-        (r.period && r.period.includes(breakdownPeriod))
-      )
-    ) || latestActiveRun;
-  }, [breakdownPeriod, payrollRuns, latestActiveRun]);
+  const selectedRunForPeriod = useMemo(() => payrollRuns.find(r =>
+    String(r.status || '').toUpperCase() !== 'VOID' && runPeriod(r) === breakdownPeriod
+  ) || null, [breakdownPeriod, payrollRuns]);
 
   return (
     <div className="space-y-6">
@@ -565,7 +563,7 @@ export default function SuperAdminPayrollPage() {
             <input
               type="month"
               value={newRunPeriod}
-              onChange={(e) => setNewRunPeriod(e.target.value)}
+              onChange={(e) => e.target.value && setBreakdownPeriod(e.target.value)}
               className="text-xs font-semibold border border-slate-300 rounded-lg px-3 py-2 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-navy-600"
             />
             <button
@@ -599,13 +597,13 @@ export default function SuperAdminPayrollPage() {
 
       {/* KPI Cards */}
       {activeTab === 'runs' && <PayrollSummaryCards
-        payrollRuns={payrollRuns}
+        payrollRuns={selectedRunForPeriod ? [selectedRunForPeriod] : []}
         selectedPeriod={breakdownPeriod}
-        grossPayroll={selectedRunForPeriod?.grossPayroll}
-        netPayable={selectedRunForPeriod?.netPayable}
-        taxWithheld={selectedRunForPeriod?.totalTaxWithheld}
-        loanDeductions={selectedRunForPeriod?.totalLoanDeductions}
-        periodName={selectedRunForPeriod?.periodName}
+        grossPayroll={selectedRunForPeriod?.grossPayroll ?? selectedRunForPeriod?.totalGross ?? 0}
+        netPayable={selectedRunForPeriod?.netPayable ?? selectedRunForPeriod?.totalNet ?? 0}
+        taxWithheld={selectedRunForPeriod?.totalTaxWithheld ?? selectedRunForPeriod?.totalTax ?? 0}
+        loanDeductions={selectedRunForPeriod?.totalLoanDeductions ?? 0}
+        periodName={selectedRunForPeriod?.periodName || breakdownPeriod}
       />}
 
       {/* Submodule Screen (One Submodule = One Functional Screen) */}

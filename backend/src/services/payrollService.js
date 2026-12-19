@@ -43,7 +43,19 @@ function daysInclusive(from, until) {
   return Math.floor((Date.parse(`${until}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000) + 1
 }
 
+function joiningWindow(emp, start, end) {
+  const joined = toUtcCalendarDate(emp.joiningDate)
+  const eligibleStart = joined && joined > start ? joined : start
+  const calendarDays = daysInclusive(start, end)
+  const eligibleDays = Math.max(0, daysInclusive(eligibleStart, end))
+  return { eligibleStart, eligibleDays, factor: eligibleDays / calendarDays }
+}
+
 function salaryForPayrollPeriod(emp, start, end) {
+  const { eligibleStart, factor } = joiningWindow(emp, start, end)
+  const allocationDivisor = factor < 1 ? daysInclusive(start, end) : 31
+  start = eligibleStart
+  if (factor <= 0) return null
   const allStructures = Array.isArray(emp?.salaryStructures) ? emp.salaryStructures : []
   const currentStruct = allStructures.find(s => s.isCurrent)
   const currentDate = currentStruct ? toUtcCalendarDate(currentStruct.effectiveFrom) : null
@@ -133,11 +145,11 @@ function salaryForPayrollPeriod(emp, start, end) {
     }
 
     const allocAmt = Number(alloc.amount || 0)
-    let effectiveAllocAmt = allocAmt
+    let effectiveAllocAmt = allocAmt * factor
     // Prorate under 31-day divisor if allocation starts mid-month
     if (allocFrom && allocFrom > start && allocFrom <= end) {
       const days = daysInclusive(allocFrom, end)
-      effectiveAllocAmt = Math.round(((allocAmt * days) / 31) * 100) / 100
+      effectiveAllocAmt = Math.round(((allocAmt * days) / allocationDivisor) * 100) / 100
     }
     dynamicAllowancesTotal += effectiveAllocAmt
     dynamicAllowancesList.push({
@@ -150,6 +162,14 @@ function salaryForPayrollPeriod(emp, start, end) {
     })
   }
 
+  const rateBasic = effectiveBasic
+  const prorate = amount => Math.round(amount * factor * 100) / 100
+  effectiveBasic = prorate(effectiveBasic)
+  houseRent = prorate(houseRent)
+  medical = prorate(medical)
+  conveyance = prorate(conveyance)
+  special = prorate(special)
+  // Dynamic allocations already use their own start date; avoid double proration.
   const structureAllowances = houseRent + medical + conveyance + special
   const totalAllowances = Math.round((structureAllowances + dynamicAllowancesTotal) * 100) / 100
   const grossSalary = Math.round((effectiveBasic + totalAllowances) * 100) / 100
@@ -166,6 +186,7 @@ function salaryForPayrollPeriod(emp, start, end) {
     totalAllowances,
     grossSalary,
     baselineBasic: startingBasic,
+    rateBasic,
     appliedEvents: events
   }
 }
@@ -932,10 +953,14 @@ export const payrollService = {
       const special = Number(structure.specialAllowance) || 0
 
       // Fixed 31-day divisor
-      const dailyBasicRate = baseSalary / 31
+      const dailyBasicRate = Number(structure.rateBasic ?? baseSalary) / 31
 
       // 2 allowed leaves (PKR 0) + PKR 500 / extra leave
-      const empLeaves = leavesByEmp.get(emp.id) || []
+      const employmentStart = joiningWindow(emp, periodStartStr, periodEndStr).eligibleStart
+      const empLeaves = (leavesByEmp.get(emp.id) || []).filter(l => toUtcCalendarDate(l.endDate) >= employmentStart).map(l => {
+        const from = toUtcCalendarDate(l.startDate)
+        return from < employmentStart ? { ...l, daysInMonth: l.isHalfDay ? 0.5 : daysInclusive(employmentStart, [toUtcCalendarDate(l.endDate), periodEndStr].sort()[0]) } : l
+      })
       let eligiblePaidLeaveDaysTaken = 0
       let explicitlyUnpaidLeaveDays = 0
 
@@ -958,7 +983,7 @@ export const payrollService = {
       // 31-day hourly overtime
       let standardPaidHoursPerDay = 8.0
       try {
-        const { shift } = await shiftService.resolveEmployeeShift(emp.id, periodStartStr)
+        const { shift } = await shiftService.resolveEmployeeShift(emp.id, employmentStart)
         if (shift?.fullDayTargetMinutes) {
           standardPaidHoursPerDay = shift.fullDayTargetMinutes / 60
         }
@@ -967,7 +992,7 @@ export const payrollService = {
       }
 
       const baseHourlyRate = dailyBasicRate / standardPaidHoursPerDay
-      const otMinutes = overtimeByEmp.get(emp.id) || 0
+      const otMinutes = approvedOvertimes.filter(ot => ot.employeeId === emp.id && toUtcCalendarDate(ot.overtimeDate) >= employmentStart).reduce((sum, ot) => sum + ot.durationMinutes, 0)
       const otHours = Math.round((otMinutes / 60) * 10) / 10
       const overtimeAmount = Math.round(otHours * baseHourlyRate * overtimeMultiplier)
 
@@ -991,7 +1016,7 @@ export const payrollService = {
       totalNet += netSalary
 
       const totalUnpaidLeaveDays = explicitlyUnpaidLeaveDays + extraLeaveDays
-      const payableDays = Math.max(0, actualCalendarDays - explicitlyUnpaidLeaveDays)
+      const payableDays = Math.max(0, joiningWindow(emp, periodStartStr, periodEndStr).eligibleDays - explicitlyUnpaidLeaveDays)
 
       calculatedEntries.push({
         employeeId: emp.id,
@@ -1702,7 +1727,7 @@ export const payrollService = {
             reconciledInPlace: true
           }
         }
-      }).catch(() => {})
+      }).catch(() => { })
     }
 
     return this.getPayrollRunById(run.id, actorUser)
@@ -1856,12 +1881,12 @@ export const payrollService = {
     const existingEntryIds = (run.entries || []).map((e) => e.id)
     const existingApprovalLogs = existingEntryIds.length > 0
       ? await prisma.auditLog.findMany({
-          where: {
-            entityName: 'PayrollEntry',
-            entityId: { in: existingEntryIds },
-            actionType: 'APPROVE'
-          }
-        }).catch(() => [])
+        where: {
+          entityName: 'PayrollEntry',
+          entityId: { in: existingEntryIds },
+          actionType: 'APPROVE'
+        }
+      }).catch(() => [])
       : []
 
     const approvedEntriesCount = existingApprovalLogs.length

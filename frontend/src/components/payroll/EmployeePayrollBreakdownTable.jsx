@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useMemo } from 'react'
 import AppIcon from '@/components/common/AppIcon'
 import Button from '@/components/common/Button'
 import StatusBadge from '@/components/common/StatusBadge'
@@ -17,35 +17,16 @@ export function EmployeePayrollBreakdownTable({
     return (payrollRuns || []).filter((r) => String(r.status || '').toUpperCase() !== 'VOID')
   }, [payrollRuns])
 
-  const [activePeriod, setActivePeriod] = useState(() => {
-    if (initialPeriod) return initialPeriod
-    return validRuns[0]?.period || validRuns[0]?.payrollPeriod?.periodCode || '2026-11'
-  })
-
-  // Keep in sync if parent period changes
-  useEffect(() => {
-    if (initialPeriod && initialPeriod !== activePeriod) {
-      setActivePeriod(initialPeriod)
-    }
-  }, [initialPeriod])
-
-  const handlePeriodChange = (newPeriod) => {
-    setActivePeriod(newPeriod)
-    if (onPeriodChange) onPeriodChange(newPeriod)
+  const [localPeriod, setLocalPeriod] = useState('')
+  const periodOf = (r) => r.payrollPeriod?.periodCode || r.period
+  const activePeriod = initialPeriod ?? (localPeriod || periodOf(validRuns[0] || {}) || '')
+  const handlePeriodChange = (period) => {
+    setLocalPeriod(period)
+    onPeriodChange?.(period)
   }
-
-  // Selected Run
-  const currentRun = useMemo(() => {
-    return (
-      validRuns.find(
-        (r) =>
-          r.period === activePeriod ||
-          r.payrollPeriod?.periodCode === activePeriod ||
-          r.id === activePeriod ||
-          r.runNumber === activePeriod
-      ) || validRuns[0] || null
-    )
-  }, [validRuns, activePeriod])
+  const currentRun = useMemo(() => validRuns.find(r =>
+    (r.payrollPeriod?.periodCode || r.period) === activePeriod
+  ) || null, [validRuns, activePeriod])
 
   const rawEntries = useMemo(() => {
     if (!currentRun) return []
@@ -255,12 +236,12 @@ export function EmployeePayrollBreakdownTable({
             className="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
           >
             {validRuns.map((r) => (
-              <option key={r.id || r.period} value={r.period || r.payrollPeriod?.periodCode || r.id}>
+              <option key={r.id || r.period} value={periodOf(r)}>
                 {r.periodName || r.period} ({r.runNumber || r.id}) — {r.status}
               </option>
             ))}
-            {validRuns.length === 0 && (
-              <option value="2026-11">November 2026</option>
+            {!currentRun && (
+              <option value={activePeriod}>{activePeriod || "Select period"} — No payroll run</option>
             )}
           </select>
         </div>
