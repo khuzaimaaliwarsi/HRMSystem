@@ -1,15 +1,40 @@
 import React, { useState } from 'react';
-import taxService from '../../services/taxService';
+// Tax Year 2027, Finance Act 2026. Keep in sync with the backend schedule.
+// This page is a monthly projection for July 2026 through June 2027.
+const slabs = [
+  [0, 600000, 0, 0],
+  [600000, 1200000, 0, 1],
+  [1200000, 2200000, 6000, 11],
+  [2200000, 3200000, 116000, 20],
+  [3200000, 4100000, 316000, 25],
+  [4100000, 5600000, 541000, 29],
+  [5600000, 7000000, 976000, 32],
+  [7000000, null, 1424000, 35],
+].map(([min, max, baseTax, ratePercent], index) => ({
+  slabNumber: index + 1, min, max, baseTax, ratePercent
+}))
+
+const taxConfig = {
+  taxYear: '2026–2027',
+  effectiveFrom: '2026-07-01',
+  effectiveTo: '2027-06-30'
+}
+
+function calculateEstimate(monthly) {
+  const annualTaxableIncome = Math.round(Math.max(0, Number(monthly) || 0) * 12)
+  const slab = slabs.find(s => s.max === null || annualTaxableIncome <= s.max)
+  const annualTaxLiability = Math.round(slab.baseTax + Math.max(0, annualTaxableIncome - slab.min) * slab.ratePercent / 100)
+  return {
+    annualTaxableIncome, annualTaxLiability,
+    slabNumber: slab.slabNumber, slabRate: slab.ratePercent,
+    monthlyTaxWithheld: Math.round(annualTaxLiability / 12),
+    effectiveTaxRate: annualTaxableIncome ? Math.round(annualTaxLiability / annualTaxableIncome * 10000) / 100 : 0
+  }
+}
 
 export default function TaxSlabTable() {
-  const [calculatorMonthly, setCalculatorMonthly] = useState('');
-  const taxConfig = taxService.getTaxConfig();
-  const slabs = taxConfig.slabs || [];
-
-  const calculated = taxService.calculateMonthlyTax({
-    projectedMonthlyTaxable: Number(calculatorMonthly) || 0,
-    monthIndexInYear: 1,
-  });
+  const [calculatorMonthly, setCalculatorMonthly] = useState('')
+  const calculated = calculateEstimate(calculatorMonthly)
 
   return (
     <div className="space-y-6">
@@ -19,14 +44,14 @@ export default function TaxSlabTable() {
           <div>
             <div className="flex items-center gap-2">
               <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 rounded">
-                Tax Configuration — Verification Pending
+                Tax Year 2027 — Statutory Rates
               </span>
               <span className="text-xs text-slate-300">Section 149 Withholding Tax</span>
             </div>
             <h3 className="text-lg font-bold mt-1">Pakistan Salary Income Tax (Tax Year {taxConfig.taxYear})</h3>
             <p className="text-xs text-slate-300 mt-1 max-w-2xl">
               Salaried individuals withholding tax rates under Division I, Part I, First Schedule of the Income Tax Ordinance 2001.
-              Effective: {taxConfig.effectiveFrom} to {taxConfig.effectiveTo}. Tax exemptions must be verified against applicable FBR rules.
+              Effective: {taxConfig.effectiveFrom} to {taxConfig.effectiveTo}. Monthly estimates assume a constant taxable salary.
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -71,14 +96,14 @@ export default function TaxSlabTable() {
               <tbody className="divide-y divide-slate-100">
                 {slabs.map((slab) => {
                   const minMonthly = Math.round(slab.min / 12);
-                  const maxMonthly = slab.max ? Math.round(slab.max / 12) : null;
+                  const maxMonthly = slab.max !== null ? Math.round(slab.max / 12) : null;
                   return (
                     <tr key={slab.slabNumber} className="hover:bg-slate-50/60 transition-colors">
                       <td className="py-3 px-4 font-bold text-navy-900">
                         Slab {slab.slabNumber}
                       </td>
                       <td className="py-3 px-4 font-mono font-medium text-slate-700">
-                        {slab.min.toLocaleString()} — {slab.max ? slab.max.toLocaleString() : 'Above'}
+                        {slab.min.toLocaleString()} — {slab.max !== null ? slab.max.toLocaleString() : 'Above'}
                       </td>
                       <td className="py-3 px-4 font-mono text-slate-600">
                         {slab.baseTax > 0 ? `PKR ${slab.baseTax.toLocaleString()}` : '0'}
@@ -124,12 +149,12 @@ export default function TaxSlabTable() {
               <span className="absolute left-3 top-2.5 text-xs text-slate-400 font-semibold">PKR</span>
               <input
                 type="number"
-                step="5000"
+                step="any"
                 min="0"
                 value={calculatorMonthly}
                 onChange={(e) => {
                   const value = e.target.value;
-                  setCalculatorMonthly(value === '' ? '' : Math.max(0, Number(value)));
+                  setCalculatorMonthly(value);
                 }}
                 className="w-full text-sm font-semibold border border-slate-300 rounded-lg pl-12 pr-3 py-2 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-navy-600 font-mono"
               />
@@ -139,7 +164,7 @@ export default function TaxSlabTable() {
                 <button
                   key={preset}
                   type="button"
-                  onClick={() => setCalculatorMonthly(preset)}
+                  onClick={() => setCalculatorMonthly(String(preset))}
                   className="px-2 py-1 text-[11px] font-medium bg-slate-100 hover:bg-slate-200 rounded text-slate-700 transition-colors font-mono"
                 >
                   {(preset / 1000)}k
@@ -192,7 +217,7 @@ export default function TaxSlabTable() {
           <div className="p-3 bg-amber-50 rounded-lg border border-amber-200 text-amber-900 text-[11px] flex items-start gap-2">
             <i className="fa-solid fa-circle-info text-amber-600 mt-0.5"></i>
             <div>
-              <strong>Audit Note:</strong> This calculator is an estimate based on the current configured slabs. Confirm the applicable tax-year rates and actual payroll deductions before processing.
+              <strong>Audit Note:</strong> This estimate annualizes monthly taxable salary. Actual payroll withholding may differ due to year-to-date adjustments and exemptions.
             </div>
           </div>
         </div>

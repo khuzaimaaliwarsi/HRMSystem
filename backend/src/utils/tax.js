@@ -1,8 +1,9 @@
-/**
- * iSysware HRMS — Pakistan Salary Income Tax Engine (FBR Section 149)
- * Official Regulatory Reference: FBR Withholding Tax Slabs (Tax Year 2026-2027)
- * Configurable, effective-dated, auditable, and precision-safe tax calculation.
- */
+// Pakistan salaried individuals. First Schedule, Part I, Division I, clause (2).
+// Monthly projection helper. Actual Section 149 withholding may require YTD adjustments.
+const makeSlabs = rows => rows.map(([minIncome, maxIncome, fixedTax, ratePercent], i) => ({
+  slabNumber: i + 1, minIncome, maxIncome, fixedTax, ratePercent,
+  description: `${maxIncome === Infinity ? 'Above ' + minIncome : minIncome + ' to ' + maxIncome}: PKR ${fixedTax} + ${ratePercent}% of excess over ${minIncome}`
+}))
 
 export const STATUTORY_TAX_SCHEDULES = [
   {
@@ -11,56 +12,10 @@ export const STATUTORY_TAX_SCHEDULES = [
     effectiveTo: new Date('2026-06-30T23:59:59.999Z'),
     regulatoryAuthority: 'Federal Board of Revenue (FBR) Pakistan',
     statuteReference: 'Income Tax Ordinance 2001, Section 149 - First Schedule, Part I, Division I',
-    slabs: [
-      {
-        slabNumber: 1,
-        minIncome: 0,
-        maxIncome: 600000,
-        fixedTax: 0,
-        ratePercent: 0,
-        description: 'Up to PKR 600,000 / year: Tax Exempt (0%)'
-      },
-      {
-        slabNumber: 2,
-        minIncome: 600000,
-        maxIncome: 1200000,
-        fixedTax: 0,
-        ratePercent: 5,
-        description: 'PKR 600,001 to 1,200,000 / year: 5% of amount exceeding 600,000'
-      },
-      {
-        slabNumber: 3,
-        minIncome: 1200000,
-        maxIncome: 2200000,
-        fixedTax: 30000,
-        ratePercent: 15,
-        description: 'PKR 1,200,001 to 2,200,000 / year: PKR 30,000 + 15% of amount exceeding 1,200,000'
-      },
-      {
-        slabNumber: 4,
-        minIncome: 2200000,
-        maxIncome: 3200000,
-        fixedTax: 180000,
-        ratePercent: 25,
-        description: 'PKR 2,200,001 to 3,200,000 / year: PKR 180,000 + 25% of amount exceeding 2,200,000'
-      },
-      {
-        slabNumber: 5,
-        minIncome: 3200000,
-        maxIncome: 4100000,
-        fixedTax: 430000,
-        ratePercent: 30,
-        description: 'PKR 3,200,001 to 4,100,000 / year: PKR 430,000 + 30% of amount exceeding 3,200,000'
-      },
-      {
-        slabNumber: 6,
-        minIncome: 4100000,
-        maxIncome: Infinity,
-        fixedTax: 700000,
-        ratePercent: 35,
-        description: 'Exceeding PKR 4,100,000 / year: PKR 700,000 + 35% of amount exceeding 4,100,000'
-      }
-    ]
+    slabs: makeSlabs([
+      [0,600000,0,0], [600000,1200000,0,1], [1200000,2200000,6000,11],
+      [2200000,3200000,116000,23], [3200000,4100000,346000,30], [4100000,Infinity,616000,35]
+    ])
   },
   {
     taxYear: '2026-2027',
@@ -68,124 +23,41 @@ export const STATUTORY_TAX_SCHEDULES = [
     effectiveTo: new Date('2027-06-30T23:59:59.999Z'),
     regulatoryAuthority: 'Federal Board of Revenue (FBR) Pakistan',
     statuteReference: 'Income Tax Ordinance 2001, Section 149 - First Schedule, Part I, Division I',
-    slabs: [
-      {
-        slabNumber: 1,
-        minIncome: 0,
-        maxIncome: 600000,
-        fixedTax: 0,
-        ratePercent: 0,
-        description: 'Up to PKR 600,000 / year: Tax Exempt (0%)'
-      },
-      {
-        slabNumber: 2,
-        minIncome: 600000,
-        maxIncome: 1200000,
-        fixedTax: 0,
-        ratePercent: 5,
-        description: 'PKR 600,001 to 1,200,000 / year: 5% of amount exceeding 600,000'
-      },
-      {
-        slabNumber: 3,
-        minIncome: 1200000,
-        maxIncome: 2200000,
-        fixedTax: 30000,
-        ratePercent: 15,
-        description: 'PKR 1,200,001 to 2,200,000 / year: PKR 30,000 + 15% of amount exceeding 1,200,000'
-      },
-      {
-        slabNumber: 4,
-        minIncome: 2200000,
-        maxIncome: 3200000,
-        fixedTax: 180000,
-        ratePercent: 25,
-        description: 'PKR 2,200,001 to 3,200,000 / year: PKR 180,000 + 25% of amount exceeding 2,200,000'
-      },
-      {
-        slabNumber: 5,
-        minIncome: 3200000,
-        maxIncome: 4100000,
-        fixedTax: 430000,
-        ratePercent: 30,
-        description: 'PKR 3,200,001 to 4,100,000 / year: PKR 430,000 + 30% of amount exceeding 3,200,000'
-      },
-      {
-        slabNumber: 6,
-        minIncome: 4100000,
-        maxIncome: Infinity,
-        fixedTax: 700000,
-        ratePercent: 35,
-        description: 'Exceeding PKR 4,100,000 / year: PKR 700,000 + 35% of amount exceeding 4,100,000'
-      }
-    ]
+    slabs: makeSlabs([
+      [0,600000,0,0], [600000,1200000,0,1], [1200000,2200000,6000,11],
+      [2200000,3200000,116000,20], [3200000,4100000,316000,25],
+      [4100000,5600000,541000,29], [5600000,7000000,976000,32],
+      [7000000,Infinity,1424000,35]
+    ])
   }
 ]
 
-/**
- * Resolves active statutory tax schedule for a given date.
- * Throws explicit error when required configuration is missing.
- */
 export function getTaxScheduleForDate(date = new Date()) {
   const targetDate = new Date(date)
-
-  const schedule = STATUTORY_TAX_SCHEDULES.find(
-    (s) => targetDate >= s.effectiveFrom && targetDate <= s.effectiveTo
-  )
-
+  if (!Number.isFinite(targetDate.getTime())) throw new Error('Invalid tax date.')
+  const schedule = STATUTORY_TAX_SCHEDULES.find(s => targetDate >= s.effectiveFrom && targetDate <= s.effectiveTo)
   if (!schedule) {
-    const error = new Error(`Missing Tax Configuration: No statutory tax schedule configured for date '${targetDate.toISOString().slice(0, 10)}'.`)
+    const error = new Error(`No statutory tax schedule for ${targetDate.toISOString().slice(0, 10)}.`)
     error.code = 'MISSING_TAX_CONFIGURATION'
     error.status = 500
     throw error
   }
-
   return schedule
 }
 
-/**
- * Calculates progressive salary withholding tax per Pakistan FBR Section 149.
- * @param {number} monthlyTaxableIncome - Taxable earnings (Basic + Allowances + Overtime)
- * @param {number} [additionalAnnualTaxable=0] - Bonuses or irregular taxable earnings
- * @param {Date|string} [taxDate=new Date()] - Effective date for resolving statutory tax schedule
- * @returns {object} Detailed tax breakdown including applicable slab and monthly withholding
- */
 export function calculateSalaryTax(monthlyTaxableIncome, additionalAnnualTaxable = 0, taxDate = new Date()) {
   const schedule = getTaxScheduleForDate(taxDate)
   const monthlyIncome = Math.max(0, Number(monthlyTaxableIncome) || 0)
   const annualProjected = Math.round(monthlyIncome * 12 + (Number(additionalAnnualTaxable) || 0))
-
-  let applicableSlab = null
-  let annualTax = 0
-
-  for (const slab of schedule.slabs) {
-    if (annualProjected > slab.minIncome && annualProjected <= slab.maxIncome) {
-      applicableSlab = slab
-      const taxableExcess = annualProjected - slab.minIncome
-      annualTax = Math.round(slab.fixedTax + taxableExcess * (slab.ratePercent / 100))
-      break
-    }
-  }
-
-  if (!applicableSlab) {
-    applicableSlab = schedule.slabs[0]
-    annualTax = 0
-  }
-
-  const monthlyTaxWithholding = Math.round(annualTax / 12)
-
+  if (!Number.isFinite(annualProjected) || annualProjected < 0) throw new Error('Invalid taxable income.')
+  const slab = schedule.slabs.find(s => annualProjected <= s.maxIncome)
+  const taxableExcess = Math.max(0, annualProjected - slab.minIncome)
+  const annualTax = Math.round(slab.fixedTax + taxableExcess * slab.ratePercent / 100)
   return {
-    taxYear: schedule.taxYear,
-    effectiveFrom: schedule.effectiveFrom,
-    effectiveTo: schedule.effectiveTo,
-    annualTaxableProjected: annualProjected,
-    applicableSlabNumber: applicableSlab.slabNumber,
-    slabDescription: applicableSlab.description,
-    fixedTax: applicableSlab.fixedTax,
-    ratePercent: applicableSlab.ratePercent,
-    taxableExcess: Math.max(0, annualProjected - applicableSlab.minIncome),
-    annualTaxLiability: annualTax,
-    monthlyTaxWithholding,
-    effectiveTaxRatePercent:
-      annualProjected > 0 ? Math.round((annualTax / annualProjected) * 10000) / 100 : 0
+    taxYear: schedule.taxYear, effectiveFrom: schedule.effectiveFrom, effectiveTo: schedule.effectiveTo,
+    annualTaxableProjected: annualProjected, applicableSlabNumber: slab.slabNumber,
+    slabDescription: slab.description, fixedTax: slab.fixedTax, ratePercent: slab.ratePercent,
+    taxableExcess, annualTaxLiability: annualTax, monthlyTaxWithholding: Math.round(annualTax / 12),
+    effectiveTaxRatePercent: annualProjected ? Math.round(annualTax / annualProjected * 10000) / 100 : 0
   }
 }

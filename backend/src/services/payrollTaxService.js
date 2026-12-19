@@ -199,13 +199,8 @@ export const payrollTaxService = {
     const gross = Math.max(0, Number(grossEarnings) || 0)
 
     // 1. Statutory FBR Section 149 legal obligation (ALWAYS calculated for transparency and compliance)
-    let statutoryResult = { monthlyTaxWithholding: 0, slabDescription: 'Exempt', ratePercent: 0 }
-    try {
-      statutoryResult = calculateSalaryTax(gross, 0, periodDate)
-    } catch (e) {
-      // Fallback if statutory schedule missing
-      statutoryResult = { monthlyTaxWithholding: 0, slabDescription: 'Schedule Unavailable', ratePercent: 0 }
-    }
+    // Missing statutory schedules must be surfaced, never silently treated as zero tax.
+    const statutoryResult = calculateSalaryTax(gross, 0, periodDate)
 
     const statutoryLiability = Number(statutoryResult.monthlyTaxWithholding || 0)
 
@@ -301,12 +296,7 @@ export const payrollTaxService = {
     const entriesCompliance = (run.entries || []).map((entry) => {
       const gross = Number(entry.grossEarnings || 0)
       const withheld = Number(entry.taxDeduction || 0)
-      let statutory = 0
-      try {
-        statutory = calculateSalaryTax(gross, 0, period.startDate).monthlyTaxWithholding
-      } catch (e) {
-        statutory = 0
-      }
+      const statutory = calculateSalaryTax(gross, 0, period.startDate).monthlyTaxWithholding
 
       totalGross += gross
       totalTaxWithheld += withheld
