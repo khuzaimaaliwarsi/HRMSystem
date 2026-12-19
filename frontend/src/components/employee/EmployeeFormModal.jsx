@@ -6,7 +6,8 @@ import { employeeService } from '@/services/employeeService'
 import { shiftService } from '@/services/shiftService'
 import { syncOrganization } from '@/services/backendSync'
 
-const TODAY_STR = '2026-10-26'
+// Joining and initial salary dates default to today's Karachi calendar date.
+const TODAY_STR = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Karachi' })
 
 function getInitialFormData(employee) {
   if (employee) {
@@ -75,6 +76,14 @@ function getInitialFormData(employee) {
     iban: '',
     preferredSalaryAccount: true,
     preferredCommissionAccount: true,
+    initialSalaryStructure: {
+      baseSalary: '',
+      houseRentAllowance: '0',
+      medicalAllowance: '0',
+      conveyanceAllowance: '0',
+      specialAllowance: '0',
+      remarks: ''
+    },
     effectiveDate: TODAY_STR,
     changeReason: ''
   }
@@ -240,6 +249,27 @@ export function EmployeeFormModal({
     }))
   }
 
+  const handleSalaryChange = (event) => {
+    const { name, value } = event.target
+    setFormData((prev) => ({
+      ...prev,
+      initialSalaryStructure: {
+        ...prev.initialSalaryStructure,
+        [name]: value
+      }
+    }))
+  }
+
+  const salary = formData.initialSalaryStructure || {}
+  const allowanceFields = [
+    ['houseRentAllowance', 'House Rent Allowance'],
+    ['medicalAllowance', 'Medical Allowance'],
+    ['conveyanceAllowance', 'Conveyance Allowance'],
+    ['specialAllowance', 'Special Allowance']
+  ]
+  const totalAllowances = allowanceFields.reduce((sum, [key]) => sum + (Number(salary[key]) || 0), 0)
+  const grossCompensation = (Number(salary.baseSalary) || 0) + totalAllowances
+
   const handleDepartmentChange = (e) => {
     const newDeptId = e.target.value
     setError(null)
@@ -331,10 +361,50 @@ export function EmployeeFormModal({
       return
     }
 
+    if (!isEdit) {
+      if (!['Monthly', 'Monthly + Commission'].includes(formData.compensationBasis)) {
+        setError('Initial salary onboarding supports Monthly or Monthly + Commission only. Hourly/Project salary needs its own payroll workflow.')
+        setActiveTab('official')
+        return
+      }
+      const salary = formData.initialSalaryStructure || {}
+      const base = Number(salary.baseSalary)
+      if (String(salary.baseSalary ?? '').trim() === '' || !Number.isFinite(base) || base <= 0) {
+        setError('Initial basic salary / pay rate must be greater than zero.')
+        setActiveTab('salary')
+        return
+      }
+      const invalidAllowance = ['houseRentAllowance', 'medicalAllowance', 'conveyanceAllowance', 'specialAllowance']
+        .some((key) => salary[key] === '' || !Number.isFinite(Number(salary[key])) || Number(salary[key]) < 0)
+      if (invalidAllowance) {
+        setError('All allowances must be valid non-negative amounts. Enter 0 if none.')
+        setActiveTab('salary')
+        return
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(formData.joinDate || '') || !Number.isFinite(Date.parse(formData.joinDate))) {
+        setError('A valid joining date is required for the salary effective date.')
+        setActiveTab('salary')
+        return
+      }
+    }
+
     try {
       const submissionData = {
         ...formData,
-        accountTitle: formData.accountTitle?.trim() || formData.name?.trim() || 'Account Holder'
+        accountTitle: formData.accountTitle?.trim() || formData.name?.trim() || 'Account Holder',
+        ...(!isEdit ? {
+          initialSalaryStructure: {
+            baseSalary: Number(salary.baseSalary),
+            houseRentAllowance: Number(salary.houseRentAllowance),
+            medicalAllowance: Number(salary.medicalAllowance),
+            conveyanceAllowance: Number(salary.conveyanceAllowance),
+            specialAllowance: Number(salary.specialAllowance),
+            effectiveFrom: formData.joinDate,
+            currency: 'PKR',
+            compensationBasis: formData.compensationBasis,
+            remarks: String(salary.remarks || '').trim()
+          }
+        } : {})
       }
       if (submissionData.accountNumber && !submissionData.iban) {
         const cleanAcc = submissionData.accountNumber.replace(/\s+/g, '')
@@ -353,7 +423,8 @@ export function EmployeeFormModal({
     { key: 'basic', label: '1. Basic & Contact' },
     { key: 'official', label: '2. Official & Org' },
     { key: 'classifications', label: '3. Classifications' },
-    { key: 'bank', label: '4. Bank & Payment' },
+    ...(!isEdit ? [{ key: 'salary', label: '4. Salary & Compensation' }] : []),
+    { key: 'bank', label: `${isEdit ? '4' : '5'}. Bank & Payment` },
     ...(isEdit ? [{ key: 'transfer', label: '5. Transfer & Reason' }] : [])
   ]
 
@@ -1026,7 +1097,66 @@ export function EmployeeFormModal({
               </div>
             )}
 
-            {/* TAB 4: BANK & PAYMENT DETAILS */}
+            {/* TAB 4: INITIAL SALARY — CREATE MODE ONLY */}
+            {activeTab === 'salary' && !isEdit && (
+              <div className="space-y-4">
+                <div className="rounded-lg border border-blue-100 bg-blue-50/70 p-3">
+                  <h4 className="text-xs font-bold text-hrms-primary">Initial Salary &amp; Compensation</h4>
+                  <p className="mt-1 text-[11px] text-slate-600">
+                    Salary is recorded once during onboarding. Future increases or changes must follow Salary Revision approval.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-hrms-text mb-1">Pay Basis</label>
+                    <div className="text-xs rounded-md bg-slate-50 border border-hrms-border px-3 py-2 text-slate-700">
+                      {formData.compensationBasis || 'Monthly'}
+                    </div>
+                    <span className="text-[10px] text-slate-500">Configured in Classifications.</span>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-hrms-text mb-1">Effective From</label>
+                    <div className="text-xs rounded-md bg-slate-50 border border-hrms-border px-3 py-2 text-slate-700">
+                      {formData.joinDate || 'Choose a joining date in Official & Org'}
+                    </div>
+                    <span className="text-[10px] text-slate-500">Same as employee joining date.</span>
+                  </div>
+                  <div>
+                    <label htmlFor="initial-base-pay" className="block text-xs font-semibold text-hrms-text mb-1">
+                      Basic Salary / Pay Rate (PKR) <span className="text-rose-500">*</span>
+                    </label>
+                    <input id="initial-base-pay" name="baseSalary" type="number" min="0.01" step="0.01" required
+                      value={salary.baseSalary ?? ''} onChange={handleSalaryChange} placeholder="e.g. 50000"
+                      className="w-full text-xs px-3 py-2 rounded-md border border-hrms-border bg-white text-hrms-text focus:outline-none focus:ring-1 focus:ring-hrms-accent" />
+                  </div>
+                  {allowanceFields.map(([key, label]) => (
+                    <div key={key}>
+                      <label htmlFor={`salary-${key}`} className="block text-xs font-semibold text-hrms-text mb-1">{label} (PKR)</label>
+                      <input id={`salary-${key}`} name={key} type="number" min="0" step="0.01"
+                        value={salary[key] ?? '0'} onChange={handleSalaryChange}
+                        className="w-full text-xs px-3 py-2 rounded-md border border-hrms-border bg-white text-hrms-text focus:outline-none focus:ring-1 focus:ring-hrms-accent" />
+                    </div>
+                  ))}
+                </div>
+                <div className="flex items-center justify-between rounded-lg bg-slate-50 border border-slate-200 p-3">
+                  <div>
+                    <div className="text-xs font-semibold text-hrms-primary">Total Base + Allowances</div>
+                    <div className="text-[10px] text-slate-500">Before payroll deductions; follows selected pay basis.</div>
+                  </div>
+                  <strong className="text-sm text-hrms-primary tabular-nums">
+                    PKR {grossCompensation.toLocaleString('en-PK', { maximumFractionDigits: 2 })}
+                  </strong>
+                </div>
+                <div>
+                  <label htmlFor="initial-salary-remarks" className="block text-xs font-semibold text-hrms-text mb-1">Initial Salary Remarks (Optional)</label>
+                  <textarea id="initial-salary-remarks" name="remarks" rows={2}
+                    value={salary.remarks || ''} onChange={handleSalaryChange} placeholder="Initial agreed compensation"
+                    className="w-full text-xs px-3 py-2 rounded-md border border-hrms-border bg-white text-hrms-text focus:outline-none focus:ring-1 focus:ring-hrms-accent" />
+                </div>
+              </div>
+            )}
+
+            {/* BANK & PAYMENT DETAILS */}
             {activeTab === 'bank' && (
               <div className="space-y-3.5">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">

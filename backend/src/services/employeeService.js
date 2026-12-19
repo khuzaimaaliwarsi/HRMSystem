@@ -166,7 +166,12 @@ export const employeeService = {
   /**
    * Creates a new canonical employee record.
    */
-  async createEmployee(data, actorUserId = null) {
+  async createEmployee(data, actorUserId = null, options = {}) {
+    // An interactive Prisma transaction may be passed by salary onboarding.
+    // Legacy callers continue using the standard Prisma client unchanged.
+    const db = options.db || prisma
+    const strictWrites = options.strictWrites === true
+    const actorRole = options.actorRole || 'HR_ADMIN'
     const {
       employeeCode,
       firstName,
@@ -213,7 +218,7 @@ export const employeeService = {
 
     let code = employeeCode ? employeeCode.trim().toUpperCase() : null
     if (!code) {
-      const allEmps = await prisma.employee.findMany({ select: { employeeCode: true } })
+      const allEmps = await db.employee.findMany({ select: { employeeCode: true } })
       let maxNum = 0
       for (const e of allEmps) {
         const m = e.employeeCode?.match(/^EMP-(\d+)$/i)
@@ -236,7 +241,7 @@ export const employeeService = {
     }
 
     // Check duplicate employeeCode
-    const existingCode = await prisma.employee.findUnique({
+    const existingCode = await db.employee.findUnique({
       where: { employeeCode: code }
     })
     if (existingCode) {
@@ -247,7 +252,7 @@ export const employeeService = {
     }
 
     // Check duplicate email
-    const existingEmail = await prisma.employee.findUnique({
+    const existingEmail = await db.employee.findUnique({
       where: { email: email.trim().toLowerCase() }
     })
     if (existingEmail) {
@@ -259,7 +264,7 @@ export const employeeService = {
 
     // Check CNIC duplicate if provided
     if (cnic) {
-      const existingCnic = await prisma.employee.findUnique({
+      const existingCnic = await db.employee.findUnique({
         where: { cnic: cnic.trim() }
       })
       if (existingCnic) {
@@ -272,10 +277,10 @@ export const employeeService = {
 
     // Validate and resolve Foreign Keys (supporting CUID or Code)
     const [dept, desig] = await Promise.all([
-      prisma.department.findFirst({
+      db.department.findFirst({
         where: { OR: [{ id: departmentId }, { code: departmentId }] }
       }),
-      prisma.designation.findFirst({
+      db.designation.findFirst({
         where: { OR: [{ id: designationId }, { code: designationId }] }
       })
     ])
@@ -295,7 +300,7 @@ export const employeeService = {
 
     let resolvedSubDeptId = null
     if (subDepartmentId) {
-      const subDept = await prisma.subDepartment.findFirst({
+      const subDept = await db.subDepartment.findFirst({
         where: { OR: [{ id: subDepartmentId }, { code: subDepartmentId }] }
       })
       if (subDept) resolvedSubDeptId = subDept.id
@@ -303,7 +308,7 @@ export const employeeService = {
 
     let resolvedTeamId = null
     if (teamId) {
-      const t = await prisma.team.findFirst({
+      const t = await db.team.findFirst({
         where: { OR: [{ id: teamId }, { code: teamId }] }
       })
       if (t) resolvedTeamId = t.id
@@ -311,7 +316,7 @@ export const employeeService = {
 
     let resolvedManagerId = null
     if (reportingManagerId) {
-      const mgr = await prisma.employee.findFirst({
+      const mgr = await db.employee.findFirst({
         where: { OR: [{ id: reportingManagerId }, { employeeCode: reportingManagerId }] }
       })
       if (mgr) resolvedManagerId = mgr.id
@@ -358,7 +363,7 @@ export const employeeService = {
     }
 
     // Create Employee record
-    const employee = await prisma.employee.create({
+    const employee = await db.employee.create({
       data: {
         employeeCode: code,
         firstName: fName,
@@ -401,7 +406,7 @@ export const employeeService = {
       const password = portalPassword || 'Welcome123!'
       const passwordHash = await hashPassword(password)
 
-      await prisma.user.create({
+      await db.user.create({
         data: {
           employeeId: employee.id,
           username,
@@ -411,16 +416,17 @@ export const employeeService = {
           isActive: true
         }
       }).catch((err) => {
+        if (strictWrites) throw err
         console.warn('Could not auto-create portal user account:', err.message)
       })
     }
 
     // Audit log
     if (actorUserId) {
-      await prisma.auditLog.create({
+      await db.auditLog.create({
         data: {
           actorUserId,
-          actorRole: 'HR_ADMIN',
+          actorRole,
           sourceModule: 'EMPLOYEES',
           actionType: 'CREATE',
           entityName: 'Employee',
@@ -431,7 +437,7 @@ export const employeeService = {
             departmentId: employee.departmentId
           }
         }
-      }).catch(() => {})
+      }).catch((err) => { if (strictWrites) throw err })
     }
 
     return employee

@@ -1,3 +1,4 @@
+import { useAuth } from '@/context/useAuth'
 import React, { useState, useMemo, useEffect } from 'react'
 import { employeeService } from '@/services/employeeService'
 import { recruitmentService } from '@/services/recruitmentService'
@@ -19,6 +20,9 @@ const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Se
 const DEFAULT_MONTH_RANGE = `1 ${MONTH_NAMES[NOW.getMonth()]} ${NOW.getFullYear()} - ${new Date(NOW.getFullYear(), NOW.getMonth() + 1, 0).getDate()} ${MONTH_NAMES[NOW.getMonth()]} ${NOW.getFullYear()}`
 
 export function SuperAdminDashboard() {
+  const { user } = useAuth()
+  const actorName = user?.displayName || user?.name || user?.username || user?.email || 'Authenticated User'
+  const actorLabel = `${actorName} (Super Admin)`
   const [selectedDateRange, setSelectedDateRange] = useState(DEFAULT_MONTH_RANGE)
   const [dateDropdownOpen, setDateDropdownOpen] = useState(false)
   const [isAddEmployeeOpen, setIsAddEmployeeOpen] = useState(false)
@@ -130,9 +134,9 @@ export function SuperAdminDashboard() {
     setTimeout(() => setNotification(null), 5000)
   }
 
-  const handleCreateEmployeeSubmit = (formData, actor) => {
+  const handleCreateEmployeeSubmit = async (formData, actor) => {
     try {
-      const created = employeeService.createEmployee(formData, actor)
+      const created = await employeeService.createEmployeeAsync(formData, actor)
       setNotification({
         type: 'success',
         message: `New employee ${created.name} (${created.id}) onboarded successfully.`
@@ -141,6 +145,7 @@ export function SuperAdminDashboard() {
       setTimeout(() => setNotification(null), 5000)
     } catch (err) {
       setNotification({ type: 'danger', message: err.message })
+      throw err
     }
   }
 
@@ -281,7 +286,7 @@ export function SuperAdminDashboard() {
         teams={teams}
         designations={designations}
         allEmployees={employees}
-        actor="Tariq Mehmood (Super Admin)"
+        actor={actorLabel}
       />
 
       {/* Import Modal */}

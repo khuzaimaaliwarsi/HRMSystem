@@ -2325,14 +2325,45 @@ class EmployeeService {
         bankIban: formData.iban || null
       }
 
-      const res = await apiClient.post('/employees', payload)
-      const resolvedCode = res?.employeeCode || code
-      const local = this.createEmployee({
-        ...formData,
-        id: resolvedCode,
-        cuid: res?.id
-      }, actor)
-      return local
+      // Only the backend may atomically persist the employee + initial salary.
+      // An unsupported backend MUST reject this new endpoint rather than silently
+      // create an employee without compensation through the legacy /employees API.
+      const initialSalaryStructure = formData.initialSalaryStructure
+      const res = initialSalaryStructure
+        ? await apiClient.post('/employees/onboard-with-salary', {
+            employee: payload,
+            initialSalaryStructure
+          })
+        : await apiClient.post('/employees', payload)
+
+      const persistedEmployee = initialSalaryStructure ? res?.employee : res
+      if (initialSalaryStructure && (!persistedEmployee?.id || !res?.salaryStructure?.id ||
+          res.salaryStructure.employeeId !== persistedEmployee.id)) {
+        throw new Error('Onboarding response did not confirm employee and salary were saved together. Contact HRMS administrator before retrying.')
+      }
+      const resolvedCode = persistedEmployee?.employeeCode || code
+      // The DB transaction has already committed. A stale local cache must never
+      // turn that success into a user-visible failure that triggers a duplicate retry.
+      try {
+        return this.createEmployee({
+          ...formData,
+          id: resolvedCode,
+          cuid: persistedEmployee?.id
+        }, actor)
+      } catch (cacheError) {
+        console.warn('Employee saved in DB, but local cache refresh is required:', cacheError.message)
+        const existing = this.getEmployees().find((e) =>
+          e.cuid === persistedEmployee.id || e.id === resolvedCode || e.email?.toLowerCase() === email)
+        return existing || {
+          id: resolvedCode,
+          cuid: persistedEmployee.id,
+          name: [persistedEmployee.firstName, persistedEmployee.lastName].filter(Boolean).join(' ') || name,
+          email
+        }
+      }
+    }
+    if (formData.initialSalaryStructure) {
+      throw new Error('Initial salary onboarding requires the database-backed atomic onboarding API.')
     }
     return this.createEmployee(formData, actor)
   }
