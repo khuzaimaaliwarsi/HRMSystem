@@ -36,6 +36,22 @@ function sanitizeEmployeeSensitiveData(emp, requesterUser) {
   return copy
 }
 
+// Read the recorded actor; never infer it from the current viewer.
+async function getEmployeeAuditSummary(employeeId) {
+  const log = await prisma.auditLog.findFirst({
+    where: { entityName: 'Employee', entityId: employeeId, sourceModule: 'EMPLOYEES' },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    select: { actorUserId: true, createdAt: true, actionType: true }
+  })
+  if (!log) return null
+  const actor = log.actorUserId ? await prisma.user.findUnique({
+    where: { id: log.actorUserId },
+    select: { displayName: true, username: true }
+  }) : null
+  return { updatedBy: actor?.displayName || actor?.username || null,
+    updatedAt: log.createdAt, actionType: log.actionType }
+}
+
 export const employeeService = {
   /**
    * Lists employees with filtering, searching, pagination and organizational scoping.
@@ -132,8 +148,8 @@ export const employeeService = {
    * Retrieves single employee profile with full relations and sensitive data masking.
    */
   async getEmployeeById(id, requesterUser = null) {
-    const employee = await prisma.employee.findUnique({
-      where: { id },
+    const employee = await prisma.employee.findFirst({
+      where: { OR: [{ id }, { employeeCode: id }] },
       include: {
         department: { select: { id: true, code: true, name: true } },
         subDepartment: { select: { id: true, code: true, name: true } },
@@ -160,7 +176,8 @@ export const employeeService = {
       throw error
     }
 
-    return sanitizeEmployeeSensitiveData(employee, requesterUser)
+    const auditInfo = await getEmployeeAuditSummary(employee.id)
+    return { ...sanitizeEmployeeSensitiveData(employee, requesterUser), auditInfo }
   },
 
   /**

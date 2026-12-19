@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import apiClient from '@/services/apiClient'
 import StatusBadge from '@/components/common/StatusBadge'
 import AppIcon from '@/components/common/AppIcon'
 import { cn } from '@/lib/utils'
@@ -16,6 +17,20 @@ export function EmployeeProfileView({
   initialTab = 'overview'
 }) {
   const [activeTab, setActiveTab] = useState(initialTab)
+  const [auditResult, setAuditResult] = useState({ key: null, info: null, error: false })
+  const auditKey = employee?.cuid || employee?.id
+  React.useEffect(() => {
+    if (activeTab !== 'audit' || !auditKey) return
+    let cancelled = false
+    apiClient.get('/employees/' + encodeURIComponent(auditKey)).then(response => {
+      const record = response?.employee || response?.data?.employee || response?.data || response
+      if (!cancelled) setAuditResult({ key: auditKey, info: record?.auditInfo || null, error: false })
+    }).catch(() => {
+      if (!cancelled) setAuditResult({ key: auditKey, info: null, error: true })
+    })
+    return () => { cancelled = true }
+  }, [activeTab, auditKey])
+  const auditInfo = auditResult.key === auditKey ? auditResult.info : null
 
   React.useEffect(() => {
     if (initialTab) {
@@ -508,11 +523,11 @@ export function EmployeeProfileView({
               </div>
               <div className="flex items-center justify-between py-1 border-b border-hrms-border/60">
                 <span className="text-slate-500">Last Profile Update:</span>
-                <span className="font-semibold text-slate-800">{employee.updatedDate || employee.joinDate}</span>
+                <span className="font-semibold text-slate-800">{auditInfo?.updatedAt ? String(auditInfo.updatedAt).slice(0, 10) : employee.updatedDate || employee.joinDate}</span>
               </div>
               <div className="flex items-center justify-between py-1">
                 <span className="text-slate-500">Updated By:</span>
-                <span className="font-semibold text-hrms-primary">{employee.updatedBy || 'System Seed'}</span>
+                <span className="font-semibold text-hrms-primary">{auditResult.key !== auditKey ? 'Loading…' : auditResult.error ? 'Unable to load audit record' : auditInfo?.updatedBy || 'Not recorded'}</span>
               </div>
             </div>
           </div>
