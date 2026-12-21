@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react'
+import React, { useState, useMemo, useEffect, useRef } from 'react'
 import { AuthContext } from './authContextDef'
 import { authService } from '@/services/authService'
 import { onSessionExpired } from '@/services/apiClient'
@@ -9,9 +9,13 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => authService.getCurrentUser())
   const [loading, setLoading] = useState(() => typeof window !== 'undefined')
 
+  const sessionGeneration = useRef(0)
+  const pendingLogout = useRef(null)
+
   // Verify session on application mount with PostgreSQL backend (/api/v1/auth/me)
   useEffect(() => {
     let isMounted = true
+    const generation = sessionGeneration.current
 
     async function initSession() {
       if (typeof window === 'undefined') {
@@ -21,14 +25,14 @@ export function AuthProvider({ children }) {
 
       try {
         const currentUser = await authService.getMe()
-        if (isMounted) {
+        if (isMounted && generation === sessionGeneration.current) {
           setUser(currentUser)
           if (currentUser) {
             syncAllModules()
           }
         }
       } catch {
-        if (isMounted) {
+        if (isMounted && generation === sessionGeneration.current) {
           setUser(null)
         }
       } finally {
@@ -54,6 +58,8 @@ export function AuthProvider({ children }) {
   }, [])
 
   const login = async (identifier, password) => {
+    if (pendingLogout.current) await pendingLogout.current
+    sessionGeneration.current += 1
     const session = await authService.login(identifier, password)
     setUser(session)
     if (session) {
@@ -62,21 +68,22 @@ export function AuthProvider({ children }) {
     return session
   }
 
-  const logout = async () => {
-    try {
-      await authService.logout()
-    } finally {
-      setUser(null)
-    }
+  // Hide protected content immediately while the server revokes the session.
+  // A subsequent login waits for revocation to avoid cookie races.
+  const endSession = (all = false) => {
+    if (pendingLogout.current) return pendingLogout.current
+    sessionGeneration.current += 1
+    setUser(null)
+    const request = all ? authService.logoutAll() : authService.logout()
+    const pending = Promise.resolve(request).finally(() => {
+      if (pendingLogout.current === pending) pendingLogout.current = null
+    })
+    pendingLogout.current = pending
+    return pending
   }
 
-  const logoutAll = async () => {
-    try {
-      await authService.logoutAll()
-    } finally {
-      setUser(null)
-    }
-  }
+  const logout = () => endSession(false)
+  const logoutAll = () => endSession(true)
 
   const changePassword = async (currentPassword, newPassword) => {
     return authService.changePassword(currentPassword, newPassword)

@@ -90,11 +90,11 @@ export function TopNavbar({ onOpenMobile }) {
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
-  const handleConfirmLogout = async () => {
+  const handleConfirmLogout = () => {
     setConfirmLogoutOpen(false)
-    await logout()
+    void logout()
+    navigate('/login', { replace: true })
     notify.info('You have been signed out.')
-    navigate('/login')
   }
 
   // Permitted portals for current authenticated user

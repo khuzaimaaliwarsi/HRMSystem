@@ -48,7 +48,7 @@ export function AppSidebar({
 
   const handleLogout = () => {
     logout?.()
-    navigate('/login')
+    navigate('/login', { replace: true })
   }
 
   // Helper to determine if a submodule is currently active

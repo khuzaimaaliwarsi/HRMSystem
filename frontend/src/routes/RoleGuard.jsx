@@ -40,14 +40,8 @@ export function RoleGuard({ allowedRoles = [], children }) {
     )
   })
 
-  const handleSwitchAccount = async () => {
-    try {
-      if (typeof logout === 'function') {
-        await logout()
-      }
-    } catch {
-      // ignore
-    }
+  const handleSwitchAccount = () => {
+    if (typeof logout === 'function') void logout()
     navigate('/login', { replace: true })
   }
 
